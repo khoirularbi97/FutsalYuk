@@ -11,7 +11,8 @@ const PASSWORD = process.env.SEED_PASSWORD || 'demo1234';
 
 const { rows: existing } = await pool.query(`SELECT count(*)::int AS n FROM venues`);
 if (existing[0].n > 0) {
-  console.log('Database sudah berisi venue, seed dilewati.');
+  console.log('Database sudah berisi venue: data utama dilewati, hanya melengkapi detail venue contoh.');
+  await extras();
   await pool.end();
   process.exit(0);
 }
@@ -37,11 +38,11 @@ await tx(async (c) => {
   ];
 
   const venues = [
-    ['Lapangan Garuda', 'Cikarang Utara', 1.2, 120000, ['A', 'B'], 'aktif', null],
-    ['Arena Bintang Futsal', 'Cikarang Baru', 2.8, 150000, ['A', 'B'], 'aktif', null],
-    ['Sinar Futsal Center', 'Lippo Cikarang', 4.1, 100000, ['A'], 'aktif', null],
-    ['Champion Sport Hall', 'Cibitung', 6.5, 130000, ['A', 'B'], 'pending', 'Dokumen lengkap'],
-    ['Gol Futsal Jababeka', 'Jababeka', 3.3, 110000, ['A'], 'pending', 'Izin usaha kurang'],
+    ['Lapangan Garuda', 'Cikarang Utara', 1.2, 120000, ['Lapangan 1', 'Lapangan 2', 'Lapangan 3'], 'aktif', null],
+    ['Arena Bintang Futsal', 'Cikarang Baru', 2.8, 150000, ['Lapangan 1', 'Lapangan 2'], 'aktif', null],
+    ['Sinar Futsal Center', 'Lippo Cikarang', 4.1, 100000, ['Lapangan 1'], 'aktif', null],
+    ['Champion Sport Hall', 'Cibitung', 6.5, 130000, ['Lapangan 1', 'Lapangan 2'], 'pending', 'Dokumen lengkap'],
+    ['Gol Futsal Jababeka', 'Jababeka', 3.3, 110000, ['Lapangan 1'], 'pending', 'Izin usaha kurang'],
   ];
   const courtsOf = {};
   for (const [i, [name, area, dist, price, courts, status, note]] of venues.entries()) {
@@ -49,9 +50,10 @@ await tx(async (c) => {
       `INSERT INTO venues (owner_id, name, area, distance_km, price_per_hour, status, docs_note)
        VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [owners[i], name, area, dist, price, status, note])).rows[0].id;
     courtsOf[v] = { price, status, ids: [] };
-    for (const n of courts) {
+    for (const [ci, n] of courts.entries()) {
       courtsOf[v].ids.push((await c.query(
-        `INSERT INTO courts (venue_id, name, surface) VALUES ($1,$2,$3) RETURNING id`, [v, n, n === 'A' ? 'Vinyl' : 'Rumput sintetis'])).rows[0].id);
+        `INSERT INTO courts (venue_id, name, surface, size, sort_order) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+        [v, n, ['Vinyl', 'Rumput sintetis', 'Interlock'][ci % 3], '25 x 15 m', ci + 1])).rows[0].id);
     }
   }
 
@@ -98,4 +100,51 @@ await tx(async (c) => {
   console.log('  arbi@futsalyuk.id   (Pemain)');
   void arbi;
 });
+await extras();
 await pool.end();
+
+/**
+ * Detail contoh untuk venue demo (deskripsi, fasilitas, titik peta, ulasan).
+ * Hanya mengisi yang masih kosong, jadi aman dijalankan ulang dan tidak menimpa data mitra.
+ * Titik peta dan ulasan adalah data contoh.
+ */
+async function extras() {
+  const DEMO = {
+    'Lapangan Garuda': { lat: -6.2566, lng: 107.1452, phone: '081200000001', fac: ['Parkir motor', 'Parkir mobil', 'Toilet', 'Mushola', 'Kantin', 'Ruang ganti', 'Wi-Fi', 'Bola disediakan'],
+      desc: 'Tiga lapangan indoor dekat kawasan industri. Ramai karyawan selepas shift sore.' },
+    'Arena Bintang Futsal': { lat: -6.2963, lng: 107.1598, phone: null, fac: ['Parkir motor', 'Parkir mobil', 'Toilet', 'Mushola', 'Shower', 'Loker', 'Tribun penonton', 'AC'],
+      desc: 'Lapangan ber-AC dengan tribun kecil, cocok untuk sparing dan turnamen.' },
+    'Sinar Futsal Center': { lat: -6.3331, lng: 107.1379, phone: null, fac: ['Parkir motor', 'Toilet', 'Kantin', 'Sewa sepatu', 'Sewa rompi', 'Air minum'],
+      desc: 'Satu lapangan rumput sintetis, harga bersahabat untuk mahasiswa.' },
+    'Champion Sport Hall': { lat: -6.2302, lng: 107.0803, phone: null, fac: ['Parkir mobil', 'Toilet', 'Ruang ganti', 'Shower'], desc: null },
+    'Gol Futsal Jababeka': { lat: -6.3002, lng: 107.1681, phone: null, fac: ['Parkir motor', 'Toilet'], desc: null },
+  };
+  const REVIEWS = [
+    [5, 'Rizky F.', 'Lantai bagus, lampu terang, booking lewat aplikasi gampang banget.'],
+    [4, 'Dimas A.', 'Lapangannya enak, cuma parkir motor agak sempit kalau malam minggu.'],
+    [5, 'Kel. Kampus', 'Harga masuk akal, penjaganya ramah. Bakal balik lagi.'],
+    [3, 'Yoga P.', 'Ruang ganti perlu dibersihkan lebih sering.'],
+    [4, 'Fajar N.', 'Jadwal sesuai, tidak ada bentrok seperti dulu pesan lewat WA.'],
+  ];
+  for (const [name, d] of Object.entries(DEMO)) {
+    const { rows } = await pool.query(`SELECT id, facilities FROM venues WHERE name = $1`, [name]);
+    const v = rows[0];
+    if (!v) continue;
+    await pool.query(
+      `UPDATE venues SET lat = COALESCE(lat, $2), lng = COALESCE(lng, $3), phone = COALESCE(phone, $4),
+              description = COALESCE(description, $5), facilities = CASE WHEN cardinality(facilities) = 0 THEN $6 ELSE facilities END
+        WHERE id = $1`, [v.id, d.lat, d.lng, d.phone, d.desc, d.fac]);
+    // Nama lama "A"/"B" diganti "Lapangan 1"/"Lapangan 2".
+    await pool.query(`UPDATE courts SET name = 'Lapangan ' || (ascii(name) - 64), sort_order = ascii(name) - 64 WHERE venue_id = $1 AND name ~ '^[A-J]$'`, [v.id]);
+    const { rows: rc } = await pool.query(`SELECT count(*)::int AS n FROM reviews WHERE venue_id = $1`, [v.id]);
+    if (rc[0].n === 0) {
+      const pick = REVIEWS.filter((_, i) => (i + v.id) % 5 !== 0);
+      for (const [i, [rating, who, text]] of pick.entries()) {
+        await pool.query(
+          `INSERT INTO reviews (venue_id, author_name, rating, comment, created_at) VALUES ($1,$2,$3,$4, now() - ($5 || ' days')::interval)`,
+          [v.id, who, rating, text, String(3 + i * 4)]);
+      }
+    }
+  }
+  console.log('Detail venue contoh (fasilitas, lokasi, ulasan) siap.');
+}

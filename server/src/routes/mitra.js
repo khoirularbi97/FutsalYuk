@@ -4,6 +4,8 @@ import { auth } from '../lib/auth.js';
 import { cancelBooking, createBooking, expireHolds } from '../lib/bookings.js';
 import { IMAGE_TYPES, deleteObject, photoUrl, presignUpload, putImage, storageEnabled } from '../lib/storage.js';
 import { HttpError, ah, int, isDate, nowWib } from '../lib/util.js';
+import { FACILITIES } from '../lib/facilities.js';
+import { mapsLinks } from './venues.js';
 import { BOOKING_SELECT } from './bookings.js';
 
 const r = Router();
@@ -18,11 +20,12 @@ async function myVenue(req, { required = true } = {}) {
 r.get('/venue', ah(async (req, res) => {
   const v = await myVenue(req, { required: false });
   if (!v) return res.json({ venue: null, courts: [], photos: [] });
-  const courts = await query(`SELECT * FROM courts WHERE venue_id = $1 ORDER BY name`, [v.id]);
+  const courts = await query(`SELECT * FROM courts WHERE venue_id = $1 ORDER BY sort_order, name`, [v.id]);
   const photos = await query(`SELECT id, object_key FROM venue_photos WHERE venue_id = $1 ORDER BY id`, [v.id]);
   res.json({
-    venue: v,
+    venue: { ...v, maps: mapsLinks(v) },
     courts: courts.rows,
+    facility_options: FACILITIES,
     photos: await Promise.all(photos.rows.map(async (p) => ({ id: p.id, url: await photoUrl(p.object_key) }))),
     storage: storageEnabled,
   });
@@ -31,7 +34,7 @@ r.get('/venue', ah(async (req, res) => {
 /** Daftarkan venue baru (status pending, menunggu verifikasi admin). */
 r.post('/venue', ah(async (req, res) => {
   if (await myVenue(req, { required: false })) throw new HttpError(409, 'Kamu sudah punya venue');
-  const { name, area, address, price_per_hour, courts = ['A'] } = req.body || {};
+  const { name, area, address, price_per_hour, courts = ['Lapangan 1'] } = req.body || {};
   if (!name || !area) throw new HttpError(400, 'Nama dan daerah venue wajib diisi');
   const price = int(price_per_hour, 'Harga', { min: 10000, max: 5_000_000 });
   const v = await tx(async (c) => {
@@ -40,20 +43,107 @@ r.post('/venue', ah(async (req, res) => {
        VALUES ($1,$2,$3,$4,$5,'pending','Menunggu pemeriksaan') RETURNING *`,
       [req.user.id, name, area, address || null, price],
     );
-    for (const n of courts.slice(0, 10)) await c.query(`INSERT INTO courts (venue_id, name) VALUES ($1,$2)`, [rows[0].id, String(n)]);
+    for (const [i, n] of courts.slice(0, 10).entries()) await c.query(`INSERT INTO courts (venue_id, name, sort_order) VALUES ($1,$2,$3)`, [rows[0].id, String(n).slice(0, 30), i + 1]);
     return rows[0];
   });
   res.status(201).json({ venue: v });
 }));
 
+const text = (s, max) => (s == null ? undefined : String(s).trim().slice(0, max) || null);
+const num = (s, min, max, name) => {
+  if (s == null || s === '') return null;
+  const n = Number(s);
+  if (!Number.isFinite(n) || n < min || n > max) throw new HttpError(400, `${name} tidak valid`);
+  return n;
+};
+
+/** Ubah profil venue: harga, deskripsi, alamat, telepon, jam buka, fasilitas, titik lokasi. */
 r.patch('/venue', ah(async (req, res) => {
   const v = await myVenue(req);
-  const price = req.body?.price_per_hour != null ? int(req.body.price_per_hour, 'Harga', { min: 10000, max: 5_000_000 }) : v.price_per_hour;
+  const b = req.body || {};
+  const next = {
+    price_per_hour: b.price_per_hour != null ? int(b.price_per_hour, 'Harga', { min: 10000, max: 5_000_000 }) : v.price_per_hour,
+    description: text(b.description, 1000) ?? (b.description === undefined ? v.description : null),
+    address: text(b.address, 200) ?? (b.address === undefined ? v.address : null),
+    phone: text(b.phone, 20) ?? (b.phone === undefined ? v.phone : null),
+    open_hour: b.open_hour != null ? int(b.open_hour, 'Jam buka', { min: 0, max: 23 }) : v.open_hour,
+    close_hour: b.close_hour != null ? int(b.close_hour, 'Jam tutup', { min: 1, max: 24 }) : v.close_hour,
+    facilities: Array.isArray(b.facilities) ? [...new Set(b.facilities.filter((f) => FACILITIES.includes(f)))] : v.facilities,
+    lat: 'lat' in b ? num(b.lat, -90, 90, 'Latitude') : v.lat,
+    lng: 'lng' in b ? num(b.lng, -180, 180, 'Longitude') : v.lng,
+  };
+  if (next.close_hour <= next.open_hour) throw new HttpError(400, 'Jam tutup harus setelah jam buka');
+  if ((next.lat == null) !== (next.lng == null)) throw new HttpError(400, 'Isi latitude dan longitude sekaligus');
   const { rows } = await query(
-    `UPDATE venues SET price_per_hour = $2, address = COALESCE($3, address) WHERE id = $1 RETURNING *`,
-    [v.id, price, req.body?.address ?? null],
+    `UPDATE venues SET price_per_hour=$2, description=$3, address=$4, phone=$5, open_hour=$6, close_hour=$7,
+            facilities=$8, lat=$9, lng=$10 WHERE id = $1 RETURNING *`,
+    [v.id, next.price_per_hour, next.description, next.address, next.phone, next.open_hour, next.close_hour, next.facilities, next.lat, next.lng],
   );
-  res.json({ venue: rows[0] });
+  res.json({ venue: { ...rows[0], maps: mapsLinks(rows[0]) } });
+}));
+
+/* ---------- Lapangan (Lapangan 1, 2, 3, ...) ---------- */
+const courtFields = (b, cur = {}) => ({
+  name: text(b.name, 30) ?? cur.name,
+  surface: b.surface === undefined ? cur.surface ?? null : text(b.surface, 40),
+  size: b.size === undefined ? cur.size ?? null : text(b.size, 30),
+  indoor: typeof b.indoor === 'boolean' ? b.indoor : cur.indoor ?? true,
+});
+
+r.post('/courts', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const f = courtFields(req.body || {});
+  if (!f.name) throw new HttpError(400, 'Nama lapangan wajib diisi');
+  const { rows: n } = await query(`SELECT count(*)::int AS n FROM courts WHERE venue_id = $1`, [v.id]);
+  if (n[0].n >= 20) throw new HttpError(400, 'Maksimal 20 lapangan');
+  const { rows } = await query(
+    `INSERT INTO courts (venue_id, name, surface, size, indoor, sort_order) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+    [v.id, f.name, f.surface, f.size, f.indoor, n[0].n + 1],
+  );
+  res.status(201).json({ court: rows[0] });
+}));
+
+r.patch('/courts/:id', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const { rows: cur } = await query(`SELECT * FROM courts WHERE id = $1 AND venue_id = $2`, [int(req.params.id, 'id'), v.id]);
+  if (!cur[0]) throw new HttpError(404, 'Lapangan tidak ditemukan');
+  const f = courtFields(req.body || {}, cur[0]);
+  const active = typeof req.body?.active === 'boolean' ? req.body.active : cur[0].active;
+  if (!active && cur[0].active) {
+    const { rows } = await query(
+      `SELECT count(*)::int AS n FROM bookings WHERE court_id = $1 AND status IN ('aktif','hold') AND play_date >= $2`,
+      [cur[0].id, nowWib().date],
+    );
+    if (rows[0].n) throw new HttpError(409, `Masih ada ${rows[0].n} booking mendatang di lapangan ini. Selesaikan atau batalkan dulu.`);
+  }
+  const { rows } = await query(
+    `UPDATE courts SET name=$2, surface=$3, size=$4, indoor=$5, active=$6 WHERE id=$1 RETURNING *`,
+    [cur[0].id, f.name, f.surface, f.size, f.indoor, active],
+  );
+  res.json({ court: rows[0] });
+}));
+
+/* ---------- Ulasan ---------- */
+r.get('/reviews', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const { rows } = await query(
+    `SELECT rv.*, b.code AS booking_code FROM reviews rv LEFT JOIN bookings b ON b.id = rv.booking_id
+      WHERE rv.venue_id = $1 ORDER BY rv.created_at DESC LIMIT 100`, [v.id]);
+  const { rows: s } = await query(
+    `SELECT round(avg(rating)::numeric,1) AS avg, count(*)::int AS count FROM reviews WHERE venue_id = $1 AND NOT hidden`, [v.id]);
+  res.json({ reviews: rows, avg: s[0].avg == null ? null : Number(s[0].avg), count: s[0].count });
+}));
+
+r.post('/reviews/:id/reply', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const reply = String(req.body?.reply || '').trim().slice(0, 500);
+  if (!reply) throw new HttpError(400, 'Balasan tidak boleh kosong');
+  const { rows } = await query(
+    `UPDATE reviews SET reply = $3, replied_at = now() WHERE id = $1 AND venue_id = $2 RETURNING *`,
+    [int(req.params.id, 'id'), v.id, reply],
+  );
+  if (!rows[0]) throw new HttpError(404, 'Ulasan tidak ditemukan');
+  res.json({ review: rows[0] });
 }));
 
 r.post('/venue/photos/presign', ah(async (req, res) => {
@@ -99,7 +189,7 @@ r.get('/schedule', ah(async (req, res) => {
   const v = await myVenue(req);
   const date = isDate(req.query.date) ? req.query.date : nowWib().date;
   await expireHolds();
-  const courts = await query(`SELECT id, name, surface FROM courts WHERE venue_id = $1 AND active ORDER BY name`, [v.id]);
+  const courts = await query(`SELECT id, name, surface, indoor FROM courts WHERE venue_id = $1 AND active ORDER BY sort_order, name`, [v.id]);
   const { rows } = await query(
     `${BOOKING_SELECT} WHERE b.venue_id = $1 AND b.play_date = $2 AND b.status IN ('hold','aktif') ORDER BY b.start_hour`,
     [v.id, date],

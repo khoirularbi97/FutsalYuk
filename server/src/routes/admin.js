@@ -70,6 +70,19 @@ r.put('/settings', ah(async (req, res) => {
   res.json({ service_fee: fee });
 }));
 
+r.get('/reviews', ah(async (_req, res) => {
+  const { rows } = await query(`
+    SELECT rv.*, v.name AS venue_name FROM reviews rv JOIN venues v ON v.id = rv.venue_id
+     ORDER BY rv.hidden DESC, rv.rating ASC, rv.created_at DESC LIMIT 100`);
+  res.json({ reviews: rows });
+}));
+
+r.post('/reviews/:id/:action(hide|show)', ah(async (req, res) => {
+  const { rows } = await query(`UPDATE reviews SET hidden = $2 WHERE id = $1 RETURNING *`, [int(req.params.id, 'id'), req.params.action === 'hide']);
+  if (!rows[0]) throw new HttpError(404, 'Ulasan tidak ditemukan');
+  res.json({ review: rows[0] });
+}));
+
 r.get('/disputes', ah(async (_req, res) => {
   const { rows } = await query(`
     SELECT d.*, b.code AS booking_code, v.name AS venue_name

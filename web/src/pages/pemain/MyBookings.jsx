@@ -3,13 +3,14 @@ import { Link } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { api } from '../../lib/api.js';
 import { dLabel, rp, timeRange, todayWib } from '../../lib/format.js';
-import { Loadable, Modal, StatusChip, useLoad, useToast } from '../../components/ui.jsx';
+import { Loadable, Modal, StarInput, Stars, StatusChip, useLoad, useToast } from '../../components/ui.jsx';
 
 export default function MyBookings() {
   const state = useLoad(() => api('/bookings/me'), []);
   const toast = useToast();
   const [ticket, setTicket] = useState(null);
   const [confirm, setConfirm] = useState(null);
+  const [review, setReview] = useState(null);
   const today = todayWib();
 
   async function cancel(b) {
@@ -26,12 +27,12 @@ export default function MyBookings() {
       <div className="ptop"><h1 style={{ fontSize: 22, fontWeight: 800 }}>Booking saya</h1></div>
       <div className="pbody">
         <Loadable state={state}>{(d) => {
-          const up = d.bookings.filter((b) => b.status === 'aktif' && b.play_date >= today).reverse();
+          const up = d.bookings.filter((b) => b.status === 'aktif' && !b.ended && b.play_date >= today).reverse();
           const hold = d.bookings.filter((b) => b.status === 'hold');
           const past = d.bookings.filter((b) => !up.includes(b) && !hold.includes(b));
           const card = (b, act) => (
             <div key={b.id} className="glass" style={{ borderRadius: 20, padding: 16, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div className="row"><b style={{ fontSize: 15 }}>{b.venue_name}</b>{b.status === 'aktif' && b.play_date < today ? <span className="chip c-mute">Selesai</span> : <StatusChip b={b} />}</div>
+              <div className="row"><b style={{ fontSize: 15 }}>{b.venue_name}</b>{b.status === 'aktif' && b.ended ? <span className="chip c-mute">Selesai</span> : <StatusChip b={b} />}</div>
               <span style={{ color: '#DCE7FF', fontSize: 13 }}>{b.code} · {dLabel(b.play_date)} · {timeRange(b)} · Lap. {b.court_name}</span>
               {b.status === 'batal' && b.refund_amount > 0 && <span style={{ fontSize: 13, color: '#FDE68A' }}>Refund {rp(b.refund_amount)} diproses</span>}
               {act === 'aktif' && (
@@ -41,6 +42,8 @@ export default function MyBookings() {
                 </div>
               )}
               {act === 'hold' && <Link className="btn pri sm" to={`/app/bayar/${b.id}`}>Lanjutkan bayar</Link>}
+              {b.my_rating != null && <span className="small" style={{ display: 'flex', gap: 6, alignItems: 'center' }}><span className="mute">Ulasanmu</span><Stars value={b.my_rating} size={12} /></span>}
+              {b.can_review && <button className="btn pri sm" onClick={() => setReview(b)}>Beri rating & ulasan</button>}
             </div>
           );
           return (
@@ -55,6 +58,7 @@ export default function MyBookings() {
         }}</Loadable>
       </div>
       {ticket && <Ticket b={ticket} onClose={() => setTicket(null)} />}
+      {review && <ReviewModal b={review} onClose={() => setReview(null)} onDone={() => { setReview(null); toast('Terima kasih atas ulasanmu!'); state.reload(); }} />}
       {confirm && (
         <Modal onClose={() => setConfirm(null)} label="Batalkan booking">
           <h2 style={{ fontSize: 20 }}>Batalkan booking?</h2>
@@ -78,6 +82,36 @@ function Ticket({ b, onClose }) {
       <div className="qr" style={{ alignSelf: 'center' }}>{qr && <img src={qr} alt={`QR tiket ${b.code}`} />}</div>
       <span className="note">Tunjukkan ke kasir saat datang.</span>
       <button className="btn pri" onClick={onClose}>Tutup</button>
+    </Modal>
+  );
+}
+
+function ReviewModal({ b, onClose, onDone }) {
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function send(e) {
+    e.preventDefault();
+    if (!rating) return setErr('Pilih jumlah bintang dulu.');
+    setBusy(true);
+    try { await api(`/bookings/${b.id}/review`, { method: 'POST', body: { rating, comment } }); onDone(); }
+    catch (x) { setErr(x.message); setBusy(false); }
+  }
+  return (
+    <Modal onClose={onClose} label="Beri ulasan">
+      <form onSubmit={send} className="col" style={{ gap: 12 }}>
+        <h2 style={{ fontSize: 20 }}>{b.venue_name}</h2>
+        <span className="mute small">{dLabel(b.play_date)} · {timeRange(b)} · Lap. {b.court_name}</span>
+        <StarInput value={rating} onChange={setRating} />
+        <label className="fld">Ceritakan pengalamanmu (opsional)
+          <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={500} rows={4}
+            style={{ borderRadius: 12, border: '1px solid rgba(255,255,255,.28)', background: 'rgba(255,255,255,.10)', padding: 12, fontSize: 16, color: '#fff', font: 'inherit', resize: 'vertical' }}
+            placeholder="Lapangan, kebersihan, pelayanan…" />
+        </label>
+        {err && <span className="err" role="alert">{err}</span>}
+        <div style={{ display: 'flex', gap: 8 }}><button type="button" className="btn" style={{ flex: 1 }} onClick={onClose}>Nanti saja</button><button className="btn pri" style={{ flex: 1 }} disabled={busy}>Kirim ulasan</button></div>
+      </form>
     </Modal>
   );
 }

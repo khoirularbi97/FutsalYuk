@@ -22,20 +22,25 @@ cron-job.org ──► /health (jaga Render tetap bangun), /jobs/cleanup, /jobs/
 ## Fitur
 
 **Pemain**
-- Cari lapangan, lalu pilih lapangan, tanggal, dan **satu atau beberapa jam berurutan** (maksimal 6 jam).
+- Cari lapangan, urutkan dari yang **terdekat** (memakai lokasi HP), **rating tertinggi**, atau termurah.
+- Halaman detail venue: foto, deskripsi, **fasilitas**, daftar **Lapangan 1, 2, 3…** (permukaan, indoor/outdoor, ukuran), **peta lokasi** + tombol rute Google Maps, dan **rating & ulasan**.
+- Pilih lapangan, tanggal, dan **satu atau beberapa jam berurutan** (maksimal 6 jam).
 - Bayar DP 50% atau lunas lewat QRIS. Slot ditahan 10 menit selama pembayaran.
 - Lihat tiket (QR), batalkan booking. Refund penuh kalau batal ≥ 24 jam sebelum main, 50% kalau kurang.
+- Beri bintang 1–5 dan ulasan setelah jam main selesai (satu ulasan per booking).
 
 **Mitra**
 - Daftarkan venue (status menunggu verifikasi).
 - Dasbor berisi uang masuk, okupansi, dan saldo.
 - Jadwal interaktif: klik slot kosong untuk mencatat walk-in (1–6 jam), klik booking untuk melunasi DP atau membatalkan.
-- Ubah harga, unggah foto venue.
+- **Venue & lapangan:** ubah harga, deskripsi, alamat, telepon, jam buka-tutup, centang fasilitas, atur titik peta (tempel link/koordinat Google Maps atau pakai lokasi HP), tambah/ubah/nonaktifkan lapangan, unggah foto.
+- **Ulasan:** lihat rating rata-rata dan balas ulasan pemain.
 
 **SuperAdmin**
 - Ringkasan GMV dan pendapatan platform.
 - Verifikasi mitra: setujui, tolak, atau minta dokumen.
 - Atur biaya layanan, lihat transaksi, selesaikan sengketa.
+- **Moderasi ulasan:** sembunyikan ulasan kasar/spam (tidak ikut dihitung dalam rating).
 
 **Jaminan teknis**
 - Tidak mungkin terjadi double booking. Setiap jam disimpan di `booking_slots` dengan indeks unik parsial `(court_id, play_date, hour) WHERE active`, dan semua jam dalam satu booking dimasukkan dalam satu transaksi.
@@ -79,6 +84,8 @@ cp .env.example .env          # VITE_API_URL=http://localhost:3000
 npm install
 npm run dev                   # http://localhost:5173
 ```
+
+Data contoh (fasilitas, titik peta, ulasan) ikut dibuat oleh `npm run seed`. Menjalankan `npm run seed` lagi di database yang sudah berisi hanya **melengkapi** detail venue contoh yang masih kosong, tidak menimpa isian mitra.
 
 Akun demo setelah `npm run setup` (kata sandi `demo1234`, bisa diganti lewat `SEED_PASSWORD`):
 
@@ -227,7 +234,10 @@ Build lokal (opsional): `cd web && npm run cap:android`, lalu buka folder `web/a
 | Method | Path | Akses |
 | --- | --- | --- |
 | POST | `/auth/register`, `/auth/login` · GET `/auth/me` | publik / login |
-| GET | `/venues`, `/venues/:id`, `/venues/:id/availability?date=` | publik |
+| GET | `/venues?q=&sort=(rating\|murah)&lat=&lng=`, `/venues/:id`, `/venues/:id/reviews`, `/venues/:id/availability?date=` | publik |
+| POST | `/bookings/:id/review` (`rating` 1–5, `comment`) | pemain |
+| POST/PATCH | `/mitra/courts`, `/mitra/courts/:id` · GET `/mitra/reviews` · POST `/mitra/reviews/:id/reply` | mitra |
+| GET/POST | `/admin/reviews`, `/admin/reviews/:id/(hide\|show)` | admin |
 | POST | `/bookings` (`court_id, date, start_hour, duration, pay_type`) | pemain |
 | GET | `/bookings/me`, `/bookings/:id` | pemain |
 | POST | `/bookings/:id/cancel`, `/bookings/:id/simulate-payment` (mode mock) | pemain |

@@ -113,3 +113,30 @@ CREATE TABLE IF NOT EXISTS disputes (
   resolution  TEXT,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- ===== Detail venue: deskripsi, fasilitas, lokasi peta =====
+ALTER TABLE venues ADD COLUMN IF NOT EXISTS description TEXT;
+ALTER TABLE venues ADD COLUMN IF NOT EXISTS facilities  TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE venues ADD COLUMN IF NOT EXISTS phone       TEXT;
+
+-- Detail tiap lapangan (Lapangan 1, 2, 3, ...)
+ALTER TABLE courts ADD COLUMN IF NOT EXISTS indoor     BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE courts ADD COLUMN IF NOT EXISTS size       TEXT;
+ALTER TABLE courts ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0;
+
+-- ===== Rating & ulasan =====
+-- Satu ulasan per booking, hanya setelah jam main selesai. booking_id NULL = data contoh.
+CREATE TABLE IF NOT EXISTS reviews (
+  id          SERIAL PRIMARY KEY,
+  venue_id    INT NOT NULL REFERENCES venues(id) ON DELETE CASCADE,
+  booking_id  INT UNIQUE REFERENCES bookings(id) ON DELETE SET NULL,
+  user_id     INT REFERENCES users(id) ON DELETE SET NULL,
+  author_name TEXT NOT NULL,
+  rating      INT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  comment     TEXT,
+  reply       TEXT,
+  replied_at  TIMESTAMPTZ,
+  hidden      BOOLEAN NOT NULL DEFAULT false,   -- disembunyikan admin (moderasi)
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS reviews_venue ON reviews (venue_id, created_at DESC);

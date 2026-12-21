@@ -2,18 +2,19 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { addDays, dateParts, rp, todayWib } from '../../lib/format.js';
-import { Icon, Loadable, useLoad, useToast } from '../../components/ui.jsx';
+import { Icon, Loadable, Stars, useLoad, useToast } from '../../components/ui.jsx';
 
 export default function VenuePage() {
   const { id } = useParams();
   const state = useLoad(() => api(`/venues/${id}`), [id]);
-  return (
-    <Loadable state={state}>{(d) => <VenueBody data={d} />}</Loadable>
-  );
+  return <Loadable state={state}>{(d) => <VenueBody data={d} />}</Loadable>;
 }
 
+const fmtDate = (s) => new Date(s).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+const courtInfo = (c) => [c.surface, c.indoor === false ? 'Outdoor' : 'Indoor', c.size].filter(Boolean).join(' · ');
+
 function VenueBody({ data }) {
-  const { venue, courts, photos } = data;
+  const { venue, courts, photos, rating } = data;
   const nav = useNavigate();
   const toast = useToast();
   const today = todayWib();
@@ -48,6 +49,7 @@ function VenueBody({ data }) {
 
   const dur = sel ? sel.to - sel.from + 1 : 0;
   const sewa = venue.price_per_hour * dur;
+  const courtName = courts.find((c) => c.id === court)?.name;
 
   async function book() {
     setBusy(true);
@@ -64,43 +66,73 @@ function VenueBody({ data }) {
 
   return (
     <>
-      <div style={{ padding: 'calc(18px + env(safe-area-inset-top)) 18px 18px', display: 'flex', flexDirection: 'column', gap: 12, position: 'relative', minHeight: 170, background: photos[0] ? `linear-gradient(rgba(5,14,40,.2),rgba(5,14,40,.75)),url(${photos[0]}) center/cover` : undefined }}>
-        <Link className="back glass" to="/app" aria-label="Kembali">{Icon.back}</Link>
-        {!photos[0] && <img src="/ball.png" alt="" style={{ position: 'absolute', right: 18, top: 14, width: 88 }} />}
-        <div style={{ marginTop: 22 }}>
-          <h1 style={{ fontSize: 24, fontWeight: 800 }}>{venue.name}</h1>
-          <span className="mute" style={{ fontSize: 13 }}>{venue.area} · buka {venue.open_hour}.00–{venue.close_hour}.00</span>
+      {/* Foto & judul */}
+      <div style={{ position: 'relative' }}>
+        {photos.length > 0 ? (
+          <div style={{ display: 'flex', overflowX: 'auto', scrollSnapType: 'x mandatory', height: 220 }} aria-label="Foto venue">
+            {photos.map((p, i) => <img key={p} src={p} alt={`Foto ${venue.name} ${i + 1}`} style={{ flex: '0 0 100%', width: '100%', height: 220, objectFit: 'cover', scrollSnapAlign: 'start' }} />)}
+          </div>
+        ) : <div style={{ height: 120 }} />}
+        <Link className="back glass" to="/app" aria-label="Kembali" style={{ position: 'absolute', top: 'calc(14px + env(safe-area-inset-top))', left: 16 }}>{Icon.back}</Link>
+        {!photos.length && <img src="/ball.png" alt="" style={{ position: 'absolute', right: 18, top: 14, width: 88 }} />}
+        {photos.length > 1 && <span className="chip c-mute" style={{ position: 'absolute', right: 12, bottom: 12 }}>{photos.length} foto · geser</span>}
+      </div>
+      <div style={{ padding: '10px 18px 16px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <h1 style={{ fontSize: 24, fontWeight: 800 }}>{venue.name}</h1>
+        <a href="#ulasan" className="small" style={{ display: 'flex', gap: 6, alignItems: 'center', color: '#fff', textDecoration: 'none' }}>
+          {rating.count ? <><Stars value={rating.avg} /><b>{String(rating.avg).replace('.', ',')}</b><span className="mute">({rating.count} ulasan)</span></> : <span className="mute">Belum ada ulasan</span>}
+        </a>
+        <span className="mute" style={{ fontSize: 13 }}>{venue.area} · buka {venue.open_hour}.00–{venue.close_hour}.00 · {courts.length} lapangan</span>
+        <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
+          {venue.maps?.directions && <a className="btn sm" href={venue.maps.directions} target="_blank" rel="noreferrer">{Icon.nav}Petunjuk arah</a>}
+          {venue.phone && <a className="btn sm" href={`tel:${venue.phone}`}>{Icon.phone}{venue.phone}</a>}
         </div>
       </div>
-      <div className="gdark" style={{ flex: 1, borderRadius: '26px 26px 0 0', padding: '20px 18px 110px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div><b style={{ fontSize: 13 }}>Pilih lapangan</b>
-          <div className="seg" style={{ marginTop: 8 }}>
-            {courts.map((c) => <button key={c.id} aria-pressed={court === c.id} onClick={() => { setCourt(c.id); setSel(null); }}>Lapangan {c.name}<small>{c.surface || 'Indoor'}</small></button>)}
+
+      <div className="gdark" style={{ flex: 1, borderRadius: '26px 26px 0 0', padding: '20px 18px 110px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+        {venue.description && <p style={{ margin: 0, color: '#DCE7FF', fontSize: 14 }}>{venue.description}</p>}
+
+        {venue.facilities?.length > 0 && (
+          <section aria-labelledby="fas"><h2 id="fas" style={{ fontSize: 15, marginBottom: 8 }}>Fasilitas</h2>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{venue.facilities.map((f) => <span key={f} className="chip c-mute" style={{ fontSize: 12, padding: '6px 10px' }}>{f}</span>)}</div>
+          </section>
+        )}
+
+        <section aria-labelledby="lap"><h2 id="lap" style={{ fontSize: 15 }}>Pilih lapangan</h2>
+          <div className="seg" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8, marginTop: 8 }}>
+            {courts.map((c) => <button key={c.id} aria-pressed={court === c.id} onClick={() => { setCourt(c.id); setSel(null); }}>{c.name}<small>{courtInfo(c)}</small></button>)}
           </div>
-        </div>
-        <div><b style={{ fontSize: 13 }}>Tanggal</b>
+        </section>
+
+        <section aria-labelledby="tgl"><h2 id="tgl" style={{ fontSize: 15 }}>Tanggal</h2>
           <div className="days" style={{ marginTop: 8 }}>
             {days.map((d, i) => { const p = dateParts(d); return <button key={d} aria-pressed={date === d} onClick={() => { setDate(d); setSel(null); }}><span>{i === 0 ? 'Hari ini' : p.dow}</span><b>{p.day}</b></button>; })}
           </div>
-        </div>
-        <div>
-          <div className="row"><b style={{ fontSize: 13 }}>Jam main · {rp(venue.price_per_hour)}/jam</b><span className="mute" style={{ fontSize: 11 }}>Dicoret = tidak tersedia</span></div>
+        </section>
+
+        <section aria-labelledby="jam">
+          <div className="row"><h2 id="jam" style={{ fontSize: 15 }}>Jam main · {rp(venue.price_per_hour)}/jam</h2><span className="mute" style={{ fontSize: 11 }}>Dicoret = tidak tersedia</span></div>
           {!avail ? <div className="spin" /> : (
             <div className="slots" style={{ marginTop: 8 }}>
               {hours.map((h) => <button key={h} disabled={blocked(h)} aria-pressed={!!sel && h >= sel.from && h <= sel.to} aria-label={`${h}.00 sampai ${h + 1}.00`} onClick={() => tap(h)}>{h}.00</button>)}
             </div>
           )}
           <div className="glass" style={{ marginTop: 10, fontSize: 13, borderRadius: 12, padding: '10px 12px' }} aria-live="polite">
-            {sel ? <b style={{ color: 'var(--lime)' }}>{sel.from}.00–{sel.to + 1}.00 · {dur} jam · {rp(sewa)}{dur === 1 ? '. Ketuk jam lain sesudahnya untuk main lebih lama.' : ''}</b> : <span className="mute">Ketuk jam mulai.</span>}
+            {sel ? <b style={{ color: 'var(--lime)' }}>{courtName} · {sel.from}.00–{sel.to + 1}.00 · {dur} jam · {rp(sewa)}{dur === 1 ? '. Ketuk jam lain sesudahnya untuk main lebih lama.' : ''}</b> : <span className="mute">Ketuk jam mulai.</span>}
           </div>
-        </div>
-        <div><b style={{ fontSize: 13 }}>Pembayaran</b>
+        </section>
+
+        <section aria-labelledby="byr"><h2 id="byr" style={{ fontSize: 15 }}>Pembayaran</h2>
           <div className="seg" style={{ marginTop: 8 }}>
             <button aria-pressed={pay === 'dp'} onClick={() => setPay('dp')}>Uang muka 50%<small>Sisa bayar di lokasi</small></button>
             <button aria-pressed={pay === 'lunas'} onClick={() => setPay('lunas')}>Bayar lunas<small>Langsung beres</small></button>
           </div>
-        </div>
+        </section>
+
+        <Location venue={venue} />
+        <Reviews venueId={venue.id} rating={rating} first={data.reviews} />
       </div>
+
       <div className="paybar gdark">
         <div style={{ flex: 1 }}>
           <div className="mute" style={{ fontSize: 11 }}>{sel ? `${dur} jam · ${pay === 'dp' ? 'DP sekarang' : 'bayar lunas'} + biaya layanan` : 'Pilih jam main dulu'}</div>
@@ -109,5 +141,75 @@ function VenueBody({ data }) {
         <button className="btn pri" disabled={!sel || busy} onClick={book}>{busy ? 'Menahan slot…' : 'Lanjut bayar'}</button>
       </div>
     </>
+  );
+}
+
+function Location({ venue }) {
+  if (!venue.maps && !venue.address) return null;
+  return (
+    <section aria-labelledby="lok"><h2 id="lok" style={{ fontSize: 15, marginBottom: 8 }}>Lokasi</h2>
+      {venue.maps?.embed && (
+        <iframe title={`Peta lokasi ${venue.name}`} src={venue.maps.embed} loading="lazy"
+          style={{ width: '100%', height: 200, border: 0, borderRadius: 14, background: 'rgba(255,255,255,.08)' }} />
+      )}
+      {venue.address && <p className="small" style={{ margin: '8px 0 0', display: 'flex', gap: 6, color: '#DCE7FF' }}>{Icon.pin}{venue.address}</p>}
+      {venue.maps?.google && (
+        <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+          {venue.maps.directions && <a className="btn sm pri" href={venue.maps.directions} target="_blank" rel="noreferrer">{Icon.nav}Rute ke sini</a>}
+          <a className="btn sm" href={venue.maps.google} target="_blank" rel="noreferrer">Buka di Google Maps</a>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Reviews({ venueId, rating, first }) {
+  const [list, setList] = useState(first);
+  const [page, setPage] = useState(0);
+  const [more, setMore] = useState(rating.count > first.length);
+  async function loadMore() {
+    const next = page + 1;
+    const r = await api(`/venues/${venueId}/reviews?page=${next}`);
+    setList(next === 1 ? r.reviews : [...list, ...r.reviews]);
+    setPage(next);
+    setMore(r.reviews.length === 20);
+  }
+  const max = Math.max(1, ...Object.values(rating.breakdown));
+  return (
+    <section id="ulasan" aria-labelledby="ul"><h2 id="ul" style={{ fontSize: 15, marginBottom: 10 }}>Rating & ulasan</h2>
+      {rating.count ? (
+        <div style={{ display: 'flex', gap: 16, alignItems: 'center', marginBottom: 12 }}>
+          <div style={{ textAlign: 'center', flex: 'none' }}>
+            <b style={{ fontSize: 38, lineHeight: 1 }}>{String(rating.avg).replace('.', ',')}</b>
+            <div><Stars value={rating.avg} /></div>
+            <span className="mute small">{rating.count} ulasan</span>
+          </div>
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {[5, 4, 3, 2, 1].map((s) => (
+              <div key={s} style={{ display: 'grid', gridTemplateColumns: '14px 1fr 24px', gap: 8, alignItems: 'center', fontSize: 12 }}>
+                <span>{s}</span>
+                <span style={{ height: 8, borderRadius: 4, background: 'rgba(255,255,255,.12)', overflow: 'hidden' }}><span style={{ display: 'block', height: '100%', width: `${(rating.breakdown[s] / max) * 100}%`, background: '#FACC15' }} /></span>
+                <span className="mute">{rating.breakdown[s]}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : <p className="mute" style={{ margin: 0 }}>Belum ada ulasan. Main di sini dan jadi yang pertama mengulas.</p>}
+      <div className="col" style={{ gap: 10 }}>
+        {list.map((r) => (
+          <div key={r.id} className="glass" style={{ borderRadius: 16, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div className="row"><b style={{ fontSize: 14 }}>{r.author_name}</b><span className="mute small">{fmtDate(r.created_at)}</span></div>
+            <Stars value={r.rating} size={12} />
+            {r.comment && <span style={{ fontSize: 14, color: '#E6EEFF' }}>{r.comment}</span>}
+            {r.reply && (
+              <div style={{ marginTop: 4, padding: '8px 10px', borderRadius: 10, background: 'rgba(47,107,255,.18)', fontSize: 13 }}>
+                <b>Balasan pengelola</b><div style={{ color: '#DCE7FF' }}>{r.reply}</div>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      {more && <button className="btn sm" style={{ marginTop: 10 }} onClick={loadMore}>Lihat semua ulasan</button>}
+    </section>
   );
 }

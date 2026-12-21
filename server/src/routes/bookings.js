@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { query, tx } from '../db.js';
 import { auth } from '../lib/auth.js';
 import { cancelBooking, createBooking, dueNow, expireHolds, markPaid, refundFor } from '../lib/bookings.js';
-import { HttpError, ah, int, isDate } from '../lib/util.js';
+import { HttpError, ah, int, isDate, nowWib } from '../lib/util.js';
 import { provider } from '../payments/index.js';
 
 const r = Router();
@@ -58,13 +58,20 @@ r.post('/', auth('pemain'), ah(async (req, res) => {
   res.status(201).json({ booking: rows[0], payment: paymentInfo(rows[0]) });
 }));
 
+/** Jam main sudah selesai (WIB)? */
+export const hasEnded = (b) => {
+  const now = nowWib();
+  return b.play_date < now.date || (b.play_date === now.date && b.start_hour + b.duration <= now.hour);
+};
+
 r.get('/me', auth(), ah(async (req, res) => {
   await expireHolds();
   const { rows } = await query(
-    `${BOOKING_SELECT} WHERE b.user_id = $1 AND b.status <> 'expired' ORDER BY b.play_date DESC, b.start_hour DESC LIMIT 100`,
+    `${BOOKING_SELECT.replace('SELECT b.*', 'SELECT b.*, (SELECT rating FROM reviews rv WHERE rv.booking_id = b.id) AS my_rating')}
+      WHERE b.user_id = $1 AND b.status <> 'expired' ORDER BY b.play_date DESC, b.start_hour DESC LIMIT 100`,
     [req.user.id],
   );
-  res.json({ bookings: rows });
+  res.json({ bookings: rows.map((b) => ({ ...b, ended: hasEnded(b), can_review: b.status === 'aktif' && hasEnded(b) && b.my_rating == null })) });
 }));
 
 async function ownBooking(req) {
@@ -94,6 +101,25 @@ r.post('/:id/cancel', auth('pemain'), ah(async (req, res) => {
   const refund = refundFor(b);
   await tx((c) => cancelBooking(c, b, refund.amount));
   res.json({ ok: true, refund: refund.amount, full: refund.full });
+}));
+
+/** Ulasan pemain: hanya untuk booking miliknya yang sudah selesai dimainkan, sekali per booking. */
+r.post('/:id/review', auth('pemain'), ah(async (req, res) => {
+  const b = await ownBooking(req);
+  if (b.status !== 'aktif' || !hasEnded(b)) throw new HttpError(400, 'Ulasan bisa diberikan setelah jam main selesai');
+  const rating = int(req.body?.rating, 'Rating', { min: 1, max: 5 });
+  const comment = String(req.body?.comment || '').trim().slice(0, 500) || null;
+  try {
+    const { rows } = await query(
+      `INSERT INTO reviews (venue_id, booking_id, user_id, author_name, rating, comment)
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+      [b.venue_id, b.id, req.user.id, req.user.name, rating, comment],
+    );
+    res.status(201).json({ review: rows[0] });
+  } catch (err) {
+    if (err.code === '23505') throw new HttpError(409, 'Booking ini sudah kamu ulas');
+    throw err;
+  }
 }));
 
 /** Hanya untuk PAYMENT_PROVIDER=mock: tombol "simulasikan pembayaran berhasil". */

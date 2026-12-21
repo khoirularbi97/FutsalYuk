@@ -11,6 +11,8 @@ import MitraDashboard from './pages/mitra/Dashboard.jsx';
 import MitraSchedule from './pages/mitra/Schedule.jsx';
 import MitraBookings from './pages/mitra/Bookings.jsx';
 import MitraVenue from './pages/mitra/Venue.jsx';
+import MitraReviews from './pages/mitra/Reviews.jsx';
+import AdminReviews from './pages/admin/Reviews.jsx';
 import AdminOverview from './pages/admin/Overview.jsx';
 import AdminVerify from './pages/admin/Verify.jsx';
 import AdminTransactions from './pages/admin/Transactions.jsx';
@@ -24,8 +26,8 @@ function Guard({ role, children }) {
   return children;
 }
 
-const MITRA_NAV = [['/mitra', 'Dasbor'], ['/mitra/jadwal', 'Jadwal'], ['/mitra/booking', 'Booking'], ['/mitra/venue', 'Lapangan & harga']];
-const ADMIN_NAV = [['/admin', 'Ringkasan'], ['/admin/verifikasi', 'Verifikasi mitra'], ['/admin/transaksi', 'Transaksi'], ['/admin/sengketa', 'Sengketa & refund'], ['/admin/pengaturan', 'Pengaturan']];
+const MITRA_NAV = [['/mitra', 'Dasbor'], ['/mitra/jadwal', 'Jadwal'], ['/mitra/booking', 'Booking'], ['/mitra/venue', 'Venue & lapangan'], ['/mitra/ulasan', 'Ulasan']];
+const ADMIN_NAV = [['/admin', 'Ringkasan'], ['/admin/verifikasi', 'Verifikasi mitra'], ['/admin/transaksi', 'Transaksi'], ['/admin/sengketa', 'Sengketa & refund'], ['/admin/ulasan', 'Moderasi ulasan'], ['/admin/pengaturan', 'Pengaturan']];
 
 export default function App() {
   const { user } = useAuth();
@@ -46,6 +48,7 @@ export default function App() {
         <Route path="jadwal" element={<MitraSchedule />} />
         <Route path="booking" element={<MitraBookings />} />
         <Route path="venue" element={<MitraVenue />} />
+        <Route path="ulasan" element={<MitraReviews />} />
       </Route>
 
       <Route path="/admin" element={<Guard role="admin"><DashShell nav={ADMIN_NAV} subtitle="SuperAdmin" /></Guard>}>
@@ -53,6 +56,7 @@ export default function App() {
         <Route path="verifikasi" element={<AdminVerify />} />
         <Route path="transaksi" element={<AdminTransactions />} />
         <Route path="sengketa" element={<AdminDisputes />} />
+        <Route path="ulasan" element={<AdminReviews />} />
         <Route path="pengaturan" element={<AdminSettings />} />
       </Route>
 

@@ -15,10 +15,46 @@ export const Icon = {
   check: (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" strokeWidth="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
   ),
+  pin: svg(<><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></>, 16),
+  nav: svg(<path d="M3 11l18-8-8 18-2-8z" />, 18),
+  phone: svg(<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" />, 18),
+  locate: svg(<><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /><circle cx="12" cy="12" r="7" /></>, 18),
   pitch: (
     <svg width="60" height="42" viewBox="0 0 64 44" fill="none" stroke="#fff" strokeWidth="1.6" aria-hidden="true"><rect x="2" y="2" width="60" height="40" rx="2" /><path d="M32 2v40" /><circle cx="32" cy="22" r="7" /><path d="M2 12a10 10 0 0 1 0 20M62 12a10 10 0 0 0 0 20" /></svg>
   ),
 };
+
+/* ---------- bintang rating ---------- */
+const starPath = 'M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z';
+export function Stars({ value = 0, size = 14 }) {
+  return (
+    <span role="img" aria-label={`${value} dari 5 bintang`} style={{ display: 'inline-flex', gap: 1, verticalAlign: '-2px' }}>
+      {[1, 2, 3, 4, 5].map((i) => {
+        const fill = Math.max(0, Math.min(1, value - i + 1));
+        return (
+          <svg key={i} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+            <defs><linearGradient id={`s${i}-${Math.round(fill * 10)}`}><stop offset={fill} stopColor="#FACC15" /><stop offset={fill} stopColor="rgba(255,255,255,.25)" /></linearGradient></defs>
+            <path d={starPath} fill={`url(#s${i}-${Math.round(fill * 10)})`} />
+          </svg>
+        );
+      })}
+    </span>
+  );
+}
+
+/** Pilih bintang 1–5 (tombol, bisa keyboard). */
+export function StarInput({ value, onChange }) {
+  return (
+    <div role="radiogroup" aria-label="Rating" style={{ display: 'flex', gap: 6 }}>
+      {[1, 2, 3, 4, 5].map((i) => (
+        <button key={i} type="button" role="radio" aria-checked={value === i} aria-label={`${i} bintang`} onClick={() => onChange(i)}
+          style={{ width: 44, height: 44, border: 0, background: 'none', padding: 0 }}>
+          <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d={starPath} fill={i <= value ? '#FACC15' : 'rgba(255,255,255,.25)'} /></svg>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export const Logo = ({ size = 42 }) => <img src="/logo.png" alt="Logo FutsalYuk" width={size} height={size} style={{ borderRadius: size * 0.22 }} />;
 export const Word = () => <span className="word">Futsal<span>Yuk</span></span>;
