@@ -5,7 +5,8 @@ Platform pemesanan dan pembayaran lapangan futsal dengan tiga peran: **Pemain**,
 - **Frontend:** React + Vite, berupa **PWA**. Bisa dipasang di Android, iPhone/iPad, Windows, macOS, dan Linux langsung dari browser. Deploy ke **Vercel**.
 - **Backend:** Node.js + Express (REST API, JWT). Deploy ke **Render**.
 - **Database:** PostgreSQL di **Neon**.
-- **Foto venue (opsional):** object storage S3-compatible (Neon Object Storage, Cloudflare R2, atau AWS S3).
+- **Pembayaran:** Midtrans QRIS (Core API), dengan mode simulasi untuk demo.
+- **Foto venue:** Neon Object Storage (S3-compatible; bisa diganti R2/S3).
 
 ```
 Pemain/Mitra/Admin (PWA di Vercel)
@@ -139,20 +140,29 @@ Catatan:
 - `/health` sengaja **tidak menyentuh database**. Dengan begitu compute Neon tetap bisa tidur, dan kuota gratis 100 CU-jam/bulan tidak habis.
 - Untuk produksi sungguhan, pakai paket berbayar Render (tanpa tidur).
 
-### 5. Foto venue (opsional)
+### 5. Bucket foto venue (Neon Object Storage)
 
-Isi variabel `S3_*` di Render. Contoh untuk Cloudflare R2:
+Foto diunggah **lewat server** (`POST /mitra/venue/photos/upload`, maks 3 MB, maks 10 foto per venue). Karena itu bucket tidak perlu diatur CORS-nya dan tetap **privat**. Foto dibaca lewat presigned URL yang berlaku 1 jam.
 
-```
-S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
-S3_REGION=auto
-S3_BUCKET=futsalyuk
-S3_ACCESS_KEY_ID=...
-S3_SECRET_ACCESS_KEY=...
-S3_PUBLIC_URL=https://<domain-publik-bucket>   # opsional; tanpa ini dipakai presigned URL
-```
+1. Di Neon Console, buka project yang sama dengan database, lalu menu **Storage**. Pastikan Object Storage tersedia untuk branch-mu, karena fitur ini belum ada di semua region. Kalau tidak tersedia, lihat alternatif di bawah.
+2. Buat **credential** dengan scope `storage:read` dan `storage:write`. Catat empat nilainya: endpoint, region, access key, dan secret key.
+3. Isi di Render (**Environment**):
+   ```
+   S3_ENDPOINT=https://br-xxxx.storage.c-2.us-east-2.aws.neon.tech
+   S3_REGION=us-east-2
+   S3_BUCKET=futsalyuk-photos
+   S3_ACCESS_KEY_ID=nak_...
+   S3_SECRET_ACCESS_KEY=nsk_...
+   ```
+   Nama standar `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` juga dikenali. `S3_BUCKET` tetap wajib diisi.
+4. Dari laptop, buat bucket dan uji tulis-baca-hapus:
+   ```bash
+   cd server && npm run storage:check   # pakai .env yang berisi nilai di atas
+   ```
+   Skrip ini membuat bucket kalau belum ada. Kalau pembuatan bucket lewat S3 ditolak, buat bucket-nya di Neon Console, lalu jalankan skrip ini lagi.
+5. Login sebagai Mitra, buka **Lapangan & harga → Tambah foto**.
 
-Atur juga CORS di bucket supaya `PUT` dari domain Vercel diizinkan, karena foto diunggah langsung dari browser. Neon Object Storage memakai API S3 yang sama, jadi cukup ganti endpoint dan kredensialnya. Cek dulu ketersediaan region dan harganya di dokumentasi Neon.
+**Alternatif (Cloudflare R2 / AWS S3):** cukup ganti nilainya, kodenya tetap sama. Contoh R2: `S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com`, `S3_REGION=auto`. Kalau bucket dibuat publik, isi `S3_PUBLIC_URL` dengan domain publiknya, supaya foto dibaca lewat CDN dan bukan lewat presigned URL.
 
 ## Build aplikasi Android, iOS, Windows, macOS, Linux (GitHub Actions)
 
@@ -187,11 +197,30 @@ Workflow `.github/workflows/build-apps.yml` membungkus aplikasi web yang sama me
 
 Build lokal (opsional): `cd web && npm run cap:android`, lalu buka folder `web/android` di Android Studio. Untuk desktop: `npm run build:native` di `web`, salin `web/dist` ke `desktop/web`, lalu `cd desktop && npm install && npm run dist`.
 
-## Pembayaran
+## Pembayaran (Midtrans QRIS)
 
-`PAYMENT_PROVIDER=mock` adalah mode simulasi untuk demo dan tugas. Halaman bayar menampilkan QR dan tombol **Simulasikan pembayaran berhasil**, tanpa uang sungguhan.
+| `PAYMENT_PROVIDER` | Kegunaan |
+| --- | --- |
+| `mock` (default) | Demo/tugas: QR palsu + tombol **Simulasikan pembayaran berhasil**, tanpa uang sungguhan |
+| `midtrans` | QRIS sungguhan lewat Midtrans Core API (sandbox dulu, lalu produksi) |
 
-Untuk memakai penyedia asli (misalnya Midtrans atau Xendit), tambahkan adapter di `server/src/payments/index.js` dengan dua fungsi, `createCharge` dan `parseWebhook`, lalu arahkan webhook penyedia ke `POST /webhooks/payment`. Route lain tidak perlu diubah. Data kartu dan rekening tidak pernah disimpan di server FutsalYuk.
+**Menyiapkan Midtrans (sandbox):**
+
+1. Daftar di [dashboard.midtrans.com](https://dashboard.midtrans.com), lalu pindah ke environment **Sandbox**.
+2. Buka **Settings → Access Keys** dan salin **Server Key** (diawali `SB-Mid-server-`). Server key ini rahasia, jadi jangan pernah ditaruh di frontend atau di repo.
+3. Buka **Settings → Payment → Notification URL** dan isi `https://<api-kamu>.onrender.com/webhooks/payment`.
+4. Isi di Render: `PAYMENT_PROVIDER=midtrans`, `MIDTRANS_SERVER_KEY=SB-Mid-server-...`, `MIDTRANS_IS_PRODUCTION=false`, lalu redeploy.
+5. Uji coba: booking sebagai Pemain. Di halaman bayar, klik **Salin URL QR**, lalu buka **simulator QRIS** (tombolnya ada di halaman itu), tempel URL-nya, dan bayar. Dalam beberapa detik halaman berubah menjadi "Booking terkonfirmasi".
+
+**Cara kerjanya:**
+- Tagihan QRIS dibuat **sekali** saat booking dan disimpan, jadi membuka ulang halaman bayar tidak membuat tagihan baru. Tagihan kedaluwarsa dalam 10 menit, sama dengan waktu tahan slot.
+- Webhook diverifikasi dengan `signature_key` (SHA512 dari order_id + status_code + gross_amount + server key). Setelah itu statusnya **dicek ulang ke API Midtrans**, jadi isi body webhook tidak dipercaya begitu saja.
+- Nominal yang dibayar dicocokkan dengan tagihan. Kalau berbeda, booking tidak diaktifkan dan pembayaran dicatat sebagai `amount_mismatch`.
+- Status `expire`/`cancel` dari Midtrans langsung melepas slot. Kalau pemain membatalkan saat menunggu bayar, tagihannya juga dibatalkan di Midtrans.
+
+**Ke produksi:** aktivasi akun Midtrans (dokumen usaha), aktifkan metode QRIS, lalu ganti ke Server Key produksi dan `MIDTRANS_IS_PRODUCTION=true`.
+
+**Catatan bisnis:** dengan Midtrans, uang masuk dulu ke rekening FutsalYuk, lalu diteruskan ke mitra (manual, atau otomatis lewat Midtrans Iris). Refund dicatat di aplikasi dan dikembalikan lewat dashboard Midtrans. Kalau ingin dana langsung terbagi ke rekening mitra (split payment), adapter untuk penyedia yang mendukungnya bisa ditambahkan di `server/src/payments/index.js` dengan bentuk yang sama.
 
 ## Ringkasan API
 
@@ -201,7 +230,8 @@ Untuk memakai penyedia asli (misalnya Midtrans atau Xendit), tambahkan adapter d
 | GET | `/venues`, `/venues/:id`, `/venues/:id/availability?date=` | publik |
 | POST | `/bookings` (`court_id, date, start_hour, duration, pay_type`) | pemain |
 | GET | `/bookings/me`, `/bookings/:id` | pemain |
-| POST | `/bookings/:id/cancel`, `/bookings/:id/simulate-payment` | pemain |
+| POST | `/bookings/:id/cancel`, `/bookings/:id/simulate-payment` (mode mock) | pemain |
+| POST/DELETE | `/mitra/venue/photos/upload` (body = file gambar), `/mitra/venue/photos/:id` | mitra |
 | GET/POST/PATCH | `/mitra/venue`, `/mitra/schedule`, `/mitra/bookings`, `/mitra/stats` | mitra |
 | POST | `/mitra/bookings/:id/settle`, `/mitra/bookings/:id/cancel` | mitra |
 | GET/POST/PUT | `/admin/stats`, `/admin/venues/:id/(approve\|reject\|request-docs)`, `/admin/settings`, `/admin/disputes` | admin |

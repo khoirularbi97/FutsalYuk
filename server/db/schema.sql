@@ -66,6 +66,11 @@ CREATE TABLE IF NOT EXISTS bookings (
   reminded_at     TIMESTAMPTZ,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Tagihan pembayaran disimpan supaya halaman bayar yang dibuka ulang tidak membuat tagihan baru.
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment_provider TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment_ref      TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment_qr       TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment_qr_url   TEXT;
 CREATE INDEX IF NOT EXISTS bookings_venue_date ON bookings (venue_id, play_date);
 CREATE INDEX IF NOT EXISTS bookings_user ON bookings (user_id);
 

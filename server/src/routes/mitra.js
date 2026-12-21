@@ -1,8 +1,8 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { query, tx } from '../db.js';
 import { auth } from '../lib/auth.js';
 import { cancelBooking, createBooking, expireHolds } from '../lib/bookings.js';
-import { photoUrl, presignUpload, storageEnabled } from '../lib/storage.js';
+import { IMAGE_TYPES, deleteObject, photoUrl, presignUpload, putImage, storageEnabled } from '../lib/storage.js';
 import { HttpError, ah, int, isDate, nowWib } from '../lib/util.js';
 import { BOOKING_SELECT } from './bookings.js';
 
@@ -62,6 +62,28 @@ r.post('/venue/photos/presign', ah(async (req, res) => {
   const up = await presignUpload(`venues/${v.id}`, req.body?.content_type);
   if (!up) throw new HttpError(400, 'Hanya JPG, PNG, atau WebP');
   res.json(up);
+}));
+
+/** Unggah foto lewat server: body = isi file mentah, Content-Type = image/jpeg|png|webp, maks 3 MB. */
+r.post('/venue/photos/upload',
+  express.raw({ type: Object.keys(IMAGE_TYPES), limit: '3mb' }),
+  ah(async (req, res) => {
+    if (!storageEnabled) throw new HttpError(501, 'Object storage belum dikonfigurasi (S3_*)');
+    const v = await myVenue(req);
+    if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Hanya JPG, PNG, atau WebP (maks 3 MB)');
+    const { rows } = await query(`SELECT count(*)::int AS n FROM venue_photos WHERE venue_id = $1`, [v.id]);
+    if (rows[0].n >= 10) throw new HttpError(400, 'Maksimal 10 foto per venue');
+    const key = await putImage(`venues/${v.id}`, req.get('content-type'), req.body);
+    const ins = await query(`INSERT INTO venue_photos (venue_id, object_key) VALUES ($1,$2) RETURNING id`, [v.id, key]);
+    res.status(201).json({ id: ins.rows[0].id, url: await photoUrl(key) });
+  }));
+
+r.delete('/venue/photos/:id', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const { rows } = await query(`DELETE FROM venue_photos WHERE id = $1 AND venue_id = $2 RETURNING object_key`, [int(req.params.id, 'id'), v.id]);
+  if (!rows[0]) throw new HttpError(404, 'Foto tidak ditemukan');
+  await deleteObject(rows[0].object_key).catch((e) => console.error('Hapus objek gagal', e));
+  res.json({ ok: true });
 }));
 
 r.post('/venue/photos', ah(async (req, res) => {

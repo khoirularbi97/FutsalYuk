@@ -11,10 +11,18 @@ export const BOOKING_SELECT = `
   SELECT b.*, v.name AS venue_name, v.area AS venue_area, c.name AS court_name
     FROM bookings b JOIN venues v ON v.id = b.venue_id JOIN courts c ON c.id = b.court_id`;
 
-async function chargeFor(b) {
-  const amount = dueNow(b) + b.service_fee;
-  return { amount, ...(await provider().createCharge(b, amount)) };
-}
+const amountDue = (b) => dueNow(b) + b.service_fee;
+
+/** Info pembayaran yang sudah tersimpan (tagihan dibuat sekali saat booking). */
+const paymentInfo = (b) => ({
+  amount: amountDue(b),
+  provider: b.payment_provider,
+  reference: b.payment_ref,
+  qr_string: b.payment_qr,
+  qr_url: b.payment_qr_url,
+  expires_at: b.hold_expires_at,
+  sandbox: b.payment_provider === 'midtrans' && process.env.MIDTRANS_IS_PRODUCTION !== 'true',
+});
 
 /** Pemain membuat booking (1–6 jam berurutan). Slot ditahan 10 menit sampai bayar. */
 r.post('/', auth('pemain'), ah(async (req, res) => {
@@ -32,7 +40,22 @@ r.post('/', auth('pemain'), ah(async (req, res) => {
     name: req.user.name,
     source: 'app',
   }));
-  res.status(201).json({ booking: b, payment: await chargeFor(b) });
+  let charge;
+  try {
+    charge = await provider().createCharge({ ...b, customer_name: req.user.name }, amountDue(b));
+  } catch (err) {
+    // Tagihan gagal dibuat: lepas lagi slotnya supaya tidak tertahan 10 menit.
+    await tx(async (c) => {
+      await c.query(`UPDATE bookings SET status = 'expired' WHERE id = $1`, [b.id]);
+      await c.query(`UPDATE booking_slots SET active = false WHERE booking_id = $1`, [b.id]);
+    });
+    throw err;
+  }
+  const { rows } = await query(
+    `UPDATE bookings SET payment_provider = $2, payment_ref = $3, payment_qr = $4, payment_qr_url = $5 WHERE id = $1 RETURNING *`,
+    [b.id, charge.provider, charge.reference, charge.qr_string, charge.qr_url || null],
+  );
+  res.status(201).json({ booking: rows[0], payment: paymentInfo(rows[0]) });
 }));
 
 r.get('/me', auth(), ah(async (req, res) => {
@@ -54,12 +77,13 @@ async function ownBooking(req) {
 r.get('/:id', auth(), ah(async (req, res) => {
   await expireHolds();
   const b = await ownBooking(req);
-  res.json({ booking: b, payment: b.status === 'hold' ? await chargeFor(b) : null });
+  res.json({ booking: b, payment: b.status === 'hold' ? paymentInfo(b) : null });
 }));
 
 r.post('/:id/cancel', auth('pemain'), ah(async (req, res) => {
   const b = await ownBooking(req);
   if (b.status === 'hold') {
+    if (b.payment_provider === (process.env.PAYMENT_PROVIDER || 'mock')) await provider().cancel(b);
     await tx(async (c) => {
       await c.query(`UPDATE bookings SET status = 'expired' WHERE id = $1`, [b.id]);
       await c.query(`UPDATE booking_slots SET active = false WHERE booking_id = $1`, [b.id]);
@@ -76,8 +100,7 @@ r.post('/:id/cancel', auth('pemain'), ah(async (req, res) => {
 r.post('/:id/simulate-payment', auth('pemain'), ah(async (req, res) => {
   if ((process.env.PAYMENT_PROVIDER || 'mock') !== 'mock') throw new HttpError(404, 'Tidak tersedia');
   const b = await ownBooking(req);
-  const amount = dueNow(b) + b.service_fee;
-  const out = await tx((c) => markPaid(c, { bookingId: b.id, provider: 'mock', providerRef: `MOCK-${b.code}`, amount }));
+  const out = await tx((c) => markPaid(c, { bookingId: b.id, provider: 'mock', providerRef: `MOCK-${b.code}`, amount: amountDue(b) }));
   if (out.status === 'late') throw new HttpError(409, 'Waktu bayar habis dan slot sudah diambil orang lain. Dana akan dikembalikan.');
   res.json({ ok: true, status: out.status });
 }));

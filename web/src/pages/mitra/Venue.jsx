@@ -52,16 +52,18 @@ function Edit({ data, reload }) {
     } catch (x) { toast(x.message); }
   }
 
+  async function removePhoto(id) {
+    try { await api(`/mitra/venue/photos/${id}`, { method: 'DELETE' }); toast('Foto dihapus.'); reload(); }
+    catch (x) { toast(x.message); }
+  }
+
   async function upload(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) return toast('Maksimal 2 MB per foto.');
+    if (file.size > 3 * 1024 * 1024) return toast('Maksimal 3 MB per foto.');
     setBusy(true);
     try {
-      const { key, url } = await api('/mitra/venue/photos/presign', { method: 'POST', body: { content_type: file.type } });
-      const put = await fetch(url, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
-      if (!put.ok) throw new Error('Upload ke storage gagal');
-      await api('/mitra/venue/photos', { method: 'POST', body: { key } });
+      await api('/mitra/venue/photos/upload', { method: 'POST', raw: file });
       toast('Foto diunggah.');
       reload();
     } catch (x) { toast(x.message); }
@@ -94,7 +96,12 @@ function Edit({ data, reload }) {
           {storage ? <label className="btn sm">{busy ? 'Mengunggah…' : 'Tambah foto'}<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={upload} disabled={busy} /></label> : <span className="note">Object storage belum diatur (S3_* di server).</span>}
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          {photos.length ? photos.map((p) => <img key={p.id} src={p.url} alt="Foto venue" style={{ width: 160, height: 110, objectFit: 'cover', borderRadius: 12 }} />) : <span className="mute">Belum ada foto.</span>}
+          {photos.length ? photos.map((p) => (
+            <div key={p.id} style={{ position: 'relative' }}>
+              <img src={p.url} alt="Foto venue" style={{ width: 160, height: 110, objectFit: 'cover', borderRadius: 12, display: 'block' }} />
+              <button className="btn sm red" style={{ position: 'absolute', right: 6, bottom: 6, minHeight: 30, background: 'rgba(6,16,44,.8)' }} onClick={() => removePhoto(p.id)}>Hapus</button>
+            </div>
+          )) : <span className="mute">Belum ada foto.</span>}
         </div>
       </div>
     </>

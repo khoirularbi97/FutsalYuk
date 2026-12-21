@@ -20,17 +20,17 @@ export function setSession(s) {
 }
 
 /** Panggil API. Melempar Error dengan pesan dari server (bahasa Indonesia). */
-export async function api(path, { method = 'GET', body } = {}) {
+export async function api(path, { method = 'GET', body, raw } = {}) {
   const token = getSession()?.token;
   let res;
   try {
     res = await fetch(API_URL + path, {
       method,
       headers: {
-        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(raw ? { 'Content-Type': raw.type } : body ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: body ? JSON.stringify(body) : undefined,
+      body: raw || (body ? JSON.stringify(body) : undefined),
     });
   } catch {
     throw new Error(navigator.onLine ? 'Server belum bisa dihubungi. Coba lagi sebentar (server gratis butuh ~1 menit untuk bangun).' : 'Kamu sedang offline.');

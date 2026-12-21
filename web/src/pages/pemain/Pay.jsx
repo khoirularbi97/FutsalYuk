@@ -64,6 +64,14 @@ function Waiting({ data, reload }) {
           <div className="kv"><span className="mute">{b.pay_type === 'dp' ? 'Uang muka 50%' : 'Harga sewa'}</span><b>{rp(dueNow(b))}</b></div>
           <div className="kv"><span className="mute">Biaya layanan</span><b>{rp(b.service_fee)}</b></div>
         </div>
+        {payment.sandbox && (
+          <div className="glass" style={{ borderRadius: 16, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
+            <b>Mode uji Midtrans (sandbox)</b>
+            <span className="mute">QR sandbox tidak bisa dibayar pakai e-wallet sungguhan. Buka simulator Midtrans, tempel URL QR di bawah, lalu bayar.</span>
+            {payment.qr_url && <button className="btn sm" onClick={() => navigator.clipboard?.writeText(payment.qr_url).then(() => toast('URL QR disalin.'), () => toast(payment.qr_url))}>Salin URL QR</button>}
+            <a className="btn sm" href="https://simulator.sandbox.midtrans.com/v2/qris/index" target="_blank" rel="noreferrer">Buka simulator QRIS</a>
+          </div>
+        )}
         {payment.provider === 'mock' && (
           <>
             <button className="btn pri" style={{ minHeight: 52 }} disabled={busy} onClick={() => act(`/bookings/${b.id}/simulate-payment`, 'Pembayaran diterima.')}>Simulasikan pembayaran berhasil</button>
