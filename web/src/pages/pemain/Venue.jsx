@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { addDays, dateParts, rp, todayWib } from '../../lib/format.js';
 import { Icon, Loadable, Stars, useLoad, useToast } from '../../components/ui.jsx';
+import { CourtGallery, CourtVisual } from '../../components/CourtVisual.jsx';
 
 export default function VenuePage() {
   const { id } = useParams();
@@ -49,7 +50,8 @@ function VenueBody({ data }) {
 
   const dur = sel ? sel.to - sel.from + 1 : 0;
   const sewa = venue.price_per_hour * dur;
-  const courtName = courts.find((c) => c.id === court)?.name;
+  const selectedCourt = courts.find((c) => c.id === court);
+  const courtName = selectedCourt?.name;
 
   async function book() {
     setBusy(true);
@@ -99,9 +101,23 @@ function VenueBody({ data }) {
         )}
 
         <section aria-labelledby="lap"><h2 id="lap" style={{ fontSize: 15 }}>Pilih lapangan</h2>
-          <div className="seg" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8, marginTop: 8 }}>
-            {courts.map((c) => <button key={c.id} aria-pressed={court === c.id} onClick={() => { setCourt(c.id); setSel(null); }}>{c.name}<small>{courtInfo(c)}</small></button>)}
+          <div style={{ display: 'flex', gap: 8, overflowX: 'auto', marginTop: 8, paddingBottom: 4 }}>
+            {courts.map((c) => (
+              <button key={c.id} aria-pressed={court === c.id} onClick={() => { setCourt(c.id); setSel(null); }} className="courtcard">
+                <span style={{ display: 'block', height: 72, borderRadius: 10, overflow: 'hidden' }}>
+                  {c.photos?.length ? <img src={c.photos[0]} alt="" style={{ width: '100%', height: 72, objectFit: 'cover', display: 'block' }} /> : <CourtVisual court={c} height={72} label={false} />}
+                </span>
+                <b style={{ fontSize: 13 }}>{c.name}</b>
+                <small>{courtInfo(c)}</small>
+              </button>
+            ))}
           </div>
+          {selectedCourt && (
+            <div style={{ marginTop: 10 }}>
+              <CourtGallery key={selectedCourt.id} court={selectedCourt} />
+              <div className="mute small" style={{ marginTop: 6 }}>{selectedCourt.name} · {courtInfo(selectedCourt)}{selectedCourt.photos?.length ? ` · ${selectedCourt.photos.length} foto` : ''}</div>
+            </div>
+          )}
         </section>
 
         <section aria-labelledby="tgl"><h2 id="tgl" style={{ fontSize: 15 }}>Tanggal</h2>

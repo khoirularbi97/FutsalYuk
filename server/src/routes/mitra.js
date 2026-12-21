@@ -21,6 +21,11 @@ r.get('/venue', ah(async (req, res) => {
   const v = await myVenue(req, { required: false });
   if (!v) return res.json({ venue: null, courts: [], photos: [] });
   const courts = await query(`SELECT * FROM courts WHERE venue_id = $1 ORDER BY sort_order, name`, [v.id]);
+  const cphotos = await query(
+    `SELECT cp.id, cp.court_id, cp.object_key FROM court_photos cp JOIN courts c ON c.id = cp.court_id WHERE c.venue_id = $1 ORDER BY cp.id`, [v.id]);
+  for (const c of courts.rows) {
+    c.photos = await Promise.all(cphotos.rows.filter((p) => p.court_id === c.id).map(async (p) => ({ id: p.id, url: await photoUrl(p.object_key) })));
+  }
   const photos = await query(`SELECT id, object_key FROM venue_photos WHERE venue_id = $1 ORDER BY id`, [v.id]);
   res.json({
     venue: { ...v, maps: mapsLinks(v) },
@@ -167,6 +172,33 @@ r.post('/venue/photos/upload',
     const ins = await query(`INSERT INTO venue_photos (venue_id, object_key) VALUES ($1,$2) RETURNING id`, [v.id, key]);
     res.status(201).json({ id: ins.rows[0].id, url: await photoUrl(key) });
   }));
+
+/** Foto per lapangan: maks 6 foto per lapangan, diunggah lewat server seperti foto venue. */
+r.post('/courts/:id/photos/upload',
+  express.raw({ type: Object.keys(IMAGE_TYPES), limit: '3mb' }),
+  ah(async (req, res) => {
+    if (!storageEnabled) throw new HttpError(501, 'Object storage belum dikonfigurasi (S3_*)');
+    const v = await myVenue(req);
+    const { rows: c } = await query(`SELECT id FROM courts WHERE id = $1 AND venue_id = $2`, [int(req.params.id, 'id'), v.id]);
+    if (!c[0]) throw new HttpError(404, 'Lapangan tidak ditemukan');
+    if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Hanya JPG, PNG, atau WebP (maks 3 MB)');
+    const { rows } = await query(`SELECT count(*)::int AS n FROM court_photos WHERE court_id = $1`, [c[0].id]);
+    if (rows[0].n >= 6) throw new HttpError(400, 'Maksimal 6 foto per lapangan');
+    const key = await putImage(`venues/${v.id}/courts/${c[0].id}`, req.get('content-type'), req.body);
+    const ins = await query(`INSERT INTO court_photos (court_id, object_key) VALUES ($1,$2) RETURNING id`, [c[0].id, key]);
+    res.status(201).json({ id: ins.rows[0].id, url: await photoUrl(key) });
+  }));
+
+r.delete('/courts/:id/photos/:pid', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const { rows } = await query(
+    `DELETE FROM court_photos cp USING courts c
+      WHERE cp.id = $1 AND cp.court_id = $2 AND c.id = cp.court_id AND c.venue_id = $3 RETURNING cp.object_key`,
+    [int(req.params.pid, 'pid'), int(req.params.id, 'id'), v.id]);
+  if (!rows[0]) throw new HttpError(404, 'Foto tidak ditemukan');
+  await deleteObject(rows[0].object_key).catch((e) => console.error('Hapus objek gagal', e));
+  res.json({ ok: true });
+}));
 
 r.delete('/venue/photos/:id', ah(async (req, res) => {
   const v = await myVenue(req);

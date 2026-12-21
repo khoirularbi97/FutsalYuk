@@ -82,6 +82,12 @@ r.get('/:id', ah(async (req, res) => {
   if (!rows[0]) throw new HttpError(404, 'Venue tidak ditemukan');
   const courts = await query(
     `SELECT id, name, surface, indoor, size FROM courts WHERE venue_id = $1 AND active ORDER BY sort_order, name`, [id]);
+  const cphotos = await query(
+    `SELECT cp.court_id, cp.object_key FROM court_photos cp JOIN courts c ON c.id = cp.court_id
+      WHERE c.venue_id = $1 AND c.active ORDER BY cp.id`, [id]);
+  for (const c of courts.rows) {
+    c.photos = (await Promise.all(cphotos.rows.filter((p) => p.court_id === c.id).map((p) => photoUrl(p.object_key)))).filter(Boolean);
+  }
   const photos = await query(`SELECT object_key FROM venue_photos WHERE venue_id = $1 ORDER BY id`, [id]);
   const breakdown = await query(
     `SELECT rating, count(*)::int AS n FROM reviews WHERE venue_id = $1 AND NOT hidden GROUP BY rating`, [id]);

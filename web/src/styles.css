@@ -155,3 +155,8 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
  .lform{position:relative;width:100%;left:0!important;padding:24px}
  .lform.off{display:none}
 }
+
+.courtcard{flex:0 0 140px;display:flex;flex-direction:column;gap:4px;text-align:left;padding:6px 6px 10px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:#fff}
+.courtcard small{color:var(--mute);font-size:11px;line-height:1.3}
+.courtcard[aria-pressed=true]{background:var(--blue);border-color:var(--blue2)}
+.courtcard[aria-pressed=true] small{color:#E6EEFF}

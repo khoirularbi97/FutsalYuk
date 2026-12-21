@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../../lib/api.js';
 import { rp } from '../../lib/format.js';
 import { Icon, Loadable, useLoad, useToast } from '../../components/ui.jsx';
+import { CourtVisual } from '../../components/CourtVisual.jsx';
 
 export default function MitraVenue() {
   const state = useLoad(() => api('/mitra/venue'), []);
@@ -149,7 +150,7 @@ function Edit({ data, reload }) {
         </div>
       </div>
 
-      <Courts key={courts.map((c) => `${c.id}${c.name}${c.active}`).join()} courts={courts} reload={reload} />
+      <Courts key={courts.map((c) => `${c.id}${c.name}${c.active}${c.photos?.length}`).join()} courts={courts} reload={reload} storage={storage} />
 
       <div className="panel glass">
         <div className="phd"><h2>Foto venue</h2>
@@ -168,7 +169,7 @@ function Edit({ data, reload }) {
   );
 }
 
-function Courts({ courts, reload }) {
+function Courts({ courts, reload, storage }) {
   const toast = useToast();
   const [rows, setRows] = useState(courts);
   const [add, setAdd] = useState({ name: `Lapangan ${courts.length + 1}`, surface: 'Vinyl', size: '', indoor: true });
@@ -203,6 +204,7 @@ function Courts({ courts, reload }) {
               <button className="btn sm pri" onClick={() => saveCourt(c)}>Simpan</button>
               <button className="btn sm" onClick={() => saveCourt(c, { active: !c.active })}>{c.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
             </div>
+            <CourtPhotos court={c} reload={reload} storage={storage} />
           </div>
         ))}
       </div>
@@ -213,6 +215,50 @@ function Courts({ courts, reload }) {
         <label className="fld">Jenis<select value={add.indoor ? 'in' : 'out'} onChange={(e) => setAdd({ ...add, indoor: e.target.value === 'in' })}><option value="in">Indoor</option><option value="out">Outdoor</option></select></label>
         <button className="btn pri">Tambah lapangan</button>
       </form>
+    </div>
+  );
+}
+
+/** Foto per lapangan: pemain melihatnya saat memilih lapangan. */
+function CourtPhotos({ court, reload, storage }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const photos = court.photos || [];
+  async function upload(e) {
+    const files = [...(e.target.files || [])];
+    e.target.value = '';
+    if (!files.length) return;
+    if (photos.length + files.length > 6) return toast('Maksimal 6 foto per lapangan.');
+    setBusy(true);
+    try {
+      for (const f of files) {
+        if (f.size > 3 * 1024 * 1024) { toast(`${f.name} lebih dari 3 MB, dilewati.`); continue; }
+        await api(`/mitra/courts/${court.id}/photos/upload`, { method: 'POST', raw: f });
+      }
+      toast(`Foto ${court.name} diunggah.`);
+      reload();
+    } catch (x) { toast(x.message); setBusy(false); }
+  }
+  async function remove(pid) {
+    try { await api(`/mitra/courts/${court.id}/photos/${pid}`, { method: 'DELETE' }); toast('Foto dihapus.'); reload(); }
+    catch (x) { toast(x.message); }
+  }
+  return (
+    <div style={{ flexBasis: '100%', display: 'flex', gap: 8, alignItems: 'center', overflowX: 'auto', paddingTop: 4 }}>
+      {photos.length ? photos.map((p) => (
+        <div key={p.id} style={{ position: 'relative', flex: 'none' }}>
+          <img src={p.url} alt={`Foto ${court.name}`} style={{ width: 120, height: 80, objectFit: 'cover', borderRadius: 10, display: 'block' }} />
+          <button className="btn sm red" aria-label="Hapus foto" style={{ position: 'absolute', right: 4, bottom: 4, minHeight: 26, padding: '0 8px', fontSize: 11, background: 'rgba(6,16,44,.85)' }} onClick={() => remove(p.id)}>Hapus</button>
+        </div>
+      )) : (
+        <div style={{ width: 120, flex: 'none' }} title="Yang dilihat pemain bila belum ada foto"><CourtVisual court={court} height={80} label={false} /></div>
+      )}
+      {storage ? (
+        <label className="btn sm" style={{ flex: 'none' }}>{busy ? 'Mengunggah…' : photos.length ? 'Tambah foto' : 'Unggah foto lapangan'}
+          <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={upload} disabled={busy} />
+        </label>
+      ) : <span className="note">Atur object storage (S3_*) untuk mengunggah foto.</span>}
+      <span className="note" style={{ flex: 'none' }}>{photos.length}/6 · tampak lantai, gawang, dan suasana</span>
     </div>
   );
 }

@@ -140,3 +140,12 @@ CREATE TABLE IF NOT EXISTS reviews (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS reviews_venue ON reviews (venue_id, created_at DESC);
+
+-- ===== Foto per lapangan (gambaran untuk pemain sebelum booking) =====
+CREATE TABLE IF NOT EXISTS court_photos (
+  id         SERIAL PRIMARY KEY,
+  court_id   INT NOT NULL REFERENCES courts(id) ON DELETE CASCADE,
+  object_key TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS court_photos_court ON court_photos (court_id, id);
