@@ -1,0 +1,110 @@
+-- FutsalYuk database schema (PostgreSQL / Neon)
+-- Aman dijalankan berulang kali (idempotent).
+
+CREATE TABLE IF NOT EXISTS users (
+  id            SERIAL PRIMARY KEY,
+  name          TEXT NOT NULL,
+  phone         TEXT UNIQUE,
+  email         TEXT UNIQUE,
+  password_hash TEXT NOT NULL,
+  role          TEXT NOT NULL DEFAULT 'pemain' CHECK (role IN ('pemain', 'mitra', 'admin')),
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS venues (
+  id             SERIAL PRIMARY KEY,
+  owner_id       INT REFERENCES users(id) ON DELETE SET NULL,
+  name           TEXT NOT NULL,
+  area           TEXT NOT NULL,
+  address        TEXT,
+  distance_km    NUMERIC(5,1),            -- contoh statis; ganti dengan lat/lng + hitung jarak bila perlu
+  lat            DOUBLE PRECISION,
+  lng            DOUBLE PRECISION,
+  price_per_hour INT NOT NULL CHECK (price_per_hour > 0),
+  open_hour      INT NOT NULL DEFAULT 8  CHECK (open_hour BETWEEN 0 AND 23),
+  close_hour     INT NOT NULL DEFAULT 24 CHECK (close_hour BETWEEN 1 AND 24),
+  status         TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'diminta', 'aktif', 'ditolak')),
+  docs_note      TEXT,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS courts (
+  id       SERIAL PRIMARY KEY,
+  venue_id INT NOT NULL REFERENCES venues(id) ON DELETE CASCADE,
+  name     TEXT NOT NULL,
+  surface  TEXT,
+  active   BOOLEAN NOT NULL DEFAULT true
+);
+
+CREATE TABLE IF NOT EXISTS venue_photos (
+  id         SERIAL PRIMARY KEY,
+  venue_id   INT NOT NULL REFERENCES venues(id) ON DELETE CASCADE,
+  object_key TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS bookings (
+  id              SERIAL PRIMARY KEY,
+  code            TEXT NOT NULL UNIQUE,
+  user_id         INT REFERENCES users(id) ON DELETE SET NULL,   -- NULL untuk walk-in
+  customer_name   TEXT NOT NULL,
+  venue_id        INT NOT NULL REFERENCES venues(id),
+  court_id        INT NOT NULL REFERENCES courts(id),
+  play_date       DATE NOT NULL,
+  start_hour      INT NOT NULL CHECK (start_hour BETWEEN 0 AND 23),
+  duration        INT NOT NULL CHECK (duration BETWEEN 1 AND 6),
+  rate            INT NOT NULL,             -- harga per jam saat booking dibuat
+  total           INT NOT NULL,             -- rate x duration
+  pay_type        TEXT NOT NULL CHECK (pay_type IN ('dp', 'lunas')),
+  paid_amount     INT NOT NULL DEFAULT 0,   -- uang sewa yang sudah diterima
+  service_fee     INT NOT NULL DEFAULT 0,
+  source          TEXT NOT NULL CHECK (source IN ('app', 'walkin')),
+  status          TEXT NOT NULL CHECK (status IN ('hold', 'aktif', 'batal', 'expired')),
+  hold_expires_at TIMESTAMPTZ,
+  paid_at         TIMESTAMPTZ,
+  refund_amount   INT,
+  reminded_at     TIMESTAMPTZ,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS bookings_venue_date ON bookings (venue_id, play_date);
+CREATE INDEX IF NOT EXISTS bookings_user ON bookings (user_id);
+
+-- Satu baris per jam. Indeks unik parsial = tidak mungkin ada double booking (N1),
+-- termasuk untuk booking lebih dari 1 jam.
+CREATE TABLE IF NOT EXISTS booking_slots (
+  booking_id INT NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+  court_id   INT NOT NULL REFERENCES courts(id),
+  play_date  DATE NOT NULL,
+  hour       INT NOT NULL CHECK (hour BETWEEN 0 AND 23),
+  active     BOOLEAN NOT NULL DEFAULT true,
+  PRIMARY KEY (booking_id, hour)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS booking_slots_no_double
+  ON booking_slots (court_id, play_date, hour) WHERE active;
+
+CREATE TABLE IF NOT EXISTS payments (
+  id           SERIAL PRIMARY KEY,
+  booking_id   INT NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+  provider     TEXT NOT NULL,
+  provider_ref TEXT NOT NULL UNIQUE,         -- kunci idempoten webhook
+  amount       INT NOT NULL,
+  status       TEXT NOT NULL,
+  raw          JSONB,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key   TEXT PRIMARY KEY,
+  value JSONB NOT NULL
+);
+INSERT INTO settings (key, value) VALUES ('service_fee', '5000') ON CONFLICT (key) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS disputes (
+  id          SERIAL PRIMARY KEY,
+  booking_id  INT REFERENCES bookings(id) ON DELETE SET NULL,
+  title       TEXT NOT NULL,
+  description TEXT,
+  status      TEXT NOT NULL DEFAULT 'open',
+  resolution  TEXT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);

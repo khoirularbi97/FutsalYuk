@@ -1,0 +1,183 @@
+# FutsalYuk
+
+Platform pemesanan dan pembayaran lapangan futsal dengan tiga peran: **Pemain**, **Mitra** (pemilik lapangan), dan **SuperAdmin** (pemilik platform). Model bisnisnya marketplace B2B2C. Project ini dibuat untuk mata kuliah Bisnis Elektronik 2 (E-Business), Kelompok 4.
+
+- **Frontend:** React + Vite, berupa **PWA**. Bisa dipasang di Android, iPhone/iPad, Windows, macOS, dan Linux langsung dari browser. Deploy ke **Vercel**.
+- **Backend:** Node.js + Express (REST API, JWT). Deploy ke **Render**.
+- **Database:** PostgreSQL di **Neon**.
+- **Foto venue (opsional):** object storage S3-compatible (Neon Object Storage, Cloudflare R2, atau AWS S3).
+
+```
+Pemain/Mitra/Admin (PWA di Vercel)
+        │  HTTPS + JWT
+        ▼
+Express API (Render) ──► PostgreSQL (Neon)
+        │                 └─ booking_slots: indeks unik = anti double booking
+        ├──► Penyedia pembayaran (mock / Midtrans / Xendit) ◄── webhook bertanda tangan
+        └──► Object storage S3 (foto venue, upload langsung dari browser)
+cron-job.org ──► /health (jaga Render tetap bangun), /jobs/cleanup, /jobs/reminder
+```
+
+## Fitur
+
+**Pemain**
+- Cari lapangan, lalu pilih lapangan, tanggal, dan **satu atau beberapa jam berurutan** (maksimal 6 jam).
+- Bayar DP 50% atau lunas lewat QRIS. Slot ditahan 10 menit selama pembayaran.
+- Lihat tiket (QR), batalkan booking. Refund penuh kalau batal ≥ 24 jam sebelum main, 50% kalau kurang.
+
+**Mitra**
+- Daftarkan venue (status menunggu verifikasi).
+- Dasbor berisi uang masuk, okupansi, dan saldo.
+- Jadwal interaktif: klik slot kosong untuk mencatat walk-in (1–6 jam), klik booking untuk melunasi DP atau membatalkan.
+- Ubah harga, unggah foto venue.
+
+**SuperAdmin**
+- Ringkasan GMV dan pendapatan platform.
+- Verifikasi mitra: setujui, tolak, atau minta dokumen.
+- Atur biaya layanan, lihat transaksi, selesaikan sengketa.
+
+**Jaminan teknis**
+- Tidak mungkin terjadi double booking. Setiap jam disimpan di `booking_slots` dengan indeks unik parsial `(court_id, play_date, hour) WHERE active`, dan semua jam dalam satu booking dimasukkan dalam satu transaksi.
+- Webhook pembayaran diverifikasi tanda tangannya (HMAC) dan idempoten lewat `payments.provider_ref`, jadi webhook yang terkirim dua kali tidak diproses dua kali.
+- Pembayaran yang masuk setelah waktu tahan habis: kalau slotnya masih kosong, booking diaktifkan lagi. Kalau slot sudah diambil orang lain, booking ditandai untuk refund.
+
+## Struktur folder
+
+```
+server/            Express API
+  db/schema.sql    Skema PostgreSQL (idempoten)
+  scripts/         migrate.js, seed.js (data & akun demo)
+  src/routes/      auth, venues, bookings, mitra, admin, webhooks, jobs
+  src/lib/         bookings (inti), auth, storage (S3), notify
+  src/payments/    adapter penyedia pembayaran (mock)
+web/               React PWA
+  src/pages/       pemain/, mitra/, admin/, Login.jsx
+  public/          ikon PWA, logo, gambar
+render.yaml        Blueprint Render
+web/vercel.json    Konfigurasi Vercel (SPA + service worker)
+```
+
+## Menjalankan di komputer sendiri
+
+Butuh Node.js 20+ dan satu database PostgreSQL (bisa langsung pakai Neon).
+
+```bash
+# 1. Backend
+cd server
+cp .env.example .env          # isi DATABASE_URL dan JWT_SECRET
+npm install
+npm run setup                 # buat tabel + data demo
+npm run dev                   # http://localhost:3000
+
+# 2. Frontend (terminal lain)
+cd web
+cp .env.example .env          # VITE_API_URL=http://localhost:3000
+npm install
+npm run dev                   # http://localhost:5173
+```
+
+Akun demo setelah `npm run setup` (kata sandi `demo1234`, bisa diganti lewat `SEED_PASSWORD`):
+
+| Peran | Email |
+| --- | --- |
+| Pemain | arbi@futsalyuk.id |
+| Mitra (Lapangan Garuda) | mitra@futsalyuk.id |
+| SuperAdmin | admin@futsalyuk.id |
+
+## Deploy
+
+Urutannya: Neon → Render → Vercel → cron.
+
+### 1. Neon (database)
+
+1. Buat project di [console.neon.tech](https://console.neon.tech). Pilih region **Asia Pacific (Singapore)** supaya dekat dengan pengguna Indonesia.
+2. Di **Connection Details**, aktifkan **Pooled connection**, lalu salin connection string-nya (host berisi `-pooler`).
+3. Dari komputermu, buat tabel dan data demo sekali saja:
+   ```bash
+   cd server
+   DATABASE_URL="postgresql://...-pooler...neon.tech/neondb?sslmode=require" npm run setup
+   ```
+   Render juga menjalankan `npm run migrate` di setiap deploy, jadi perubahan skema ikut terpasang otomatis.
+
+### 2. Render (backend)
+
+1. Di [dashboard.render.com](https://dashboard.render.com), pilih **New → Blueprint**, lalu pilih repo ini. `render.yaml` otomatis terbaca.
+2. Isi variabel yang diminta:
+   - `DATABASE_URL`: connection string Neon dari langkah 1.
+   - `CORS_ORIGIN`: isi dulu `*`, lalu ganti dengan URL Vercel setelah langkah 3.
+   - `JWT_SECRET`, `WEBHOOK_SECRET`, dan `CRON_SECRET` dibuat otomatis oleh Render.
+3. Setelah deploy selesai, buka `https://<nama-service>.onrender.com/health`. Hasilnya harus `ok`.
+
+### 3. Vercel (frontend PWA)
+
+1. Di [vercel.com/new](https://vercel.com/new), import repo ini.
+2. Atur **Root Directory** = `web`. Framework terdeteksi sebagai Vite.
+3. Tambahkan Environment Variable `VITE_API_URL` = `https://<nama-service>.onrender.com`.
+4. Klik Deploy.
+5. Kembali ke Render, lalu ganti `CORS_ORIGIN` dengan URL Vercel, misalnya `https://futsalyuk.vercel.app`. Preview deployment Vercel dengan nama `futsalyuk-*.vercel.app` ikut diizinkan.
+
+> Paket Hobby (gratis) Vercel hanya untuk penggunaan non-komersial. Kalau FutsalYuk dipakai berjualan sungguhan, pindah ke paket Pro.
+
+### 4. Cron (cron-job.org)
+
+Layanan web gratis Render tidur setelah 15 menit tanpa trafik dan butuh sekitar 1 menit untuk bangun lagi. Buat tiga job di [cron-job.org](https://cron-job.org):
+
+| Job | URL | Jadwal | Header |
+| --- | --- | --- | --- |
+| Jaga tetap bangun | `GET /health` | tiap 10 menit | – |
+| Lepas slot tak dibayar | `POST /jobs/cleanup` | tiap 10 menit | `x-cron-secret: <CRON_SECRET>` |
+| Pengingat main | `POST /jobs/reminder` | tiap 15 menit | `x-cron-secret: <CRON_SECRET>` |
+
+Catatan:
+- `/health` sengaja **tidak menyentuh database**. Dengan begitu compute Neon tetap bisa tidur, dan kuota gratis 100 CU-jam/bulan tidak habis.
+- Satu layanan yang menyala terus memakai sekitar 744 jam/bulan. Kuota gratis Render 750 jam per workspace, jadi cukup untuk satu layanan saja.
+- Untuk produksi sungguhan, pakai paket berbayar Render (tanpa tidur).
+
+### 5. Foto venue (opsional)
+
+Isi variabel `S3_*` di Render. Contoh untuk Cloudflare R2:
+
+```
+S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+S3_REGION=auto
+S3_BUCKET=futsalyuk
+S3_ACCESS_KEY_ID=...
+S3_SECRET_ACCESS_KEY=...
+S3_PUBLIC_URL=https://<domain-publik-bucket>   # opsional; tanpa ini dipakai presigned URL
+```
+
+Atur juga CORS di bucket supaya `PUT` dari domain Vercel diizinkan, karena foto diunggah langsung dari browser. Neon Object Storage memakai API S3 yang sama, jadi cukup ganti endpoint dan kredensialnya. Cek dulu ketersediaan region dan harganya di dokumentasi Neon.
+
+## Pembayaran
+
+`PAYMENT_PROVIDER=mock` adalah mode simulasi untuk demo dan tugas. Halaman bayar menampilkan QR dan tombol **Simulasikan pembayaran berhasil**, tanpa uang sungguhan.
+
+Untuk memakai penyedia asli (misalnya Midtrans atau Xendit), tambahkan adapter di `server/src/payments/index.js` dengan dua fungsi, `createCharge` dan `parseWebhook`, lalu arahkan webhook penyedia ke `POST /webhooks/payment`. Route lain tidak perlu diubah. Data kartu dan rekening tidak pernah disimpan di server FutsalYuk.
+
+## Ringkasan API
+
+| Method | Path | Akses |
+| --- | --- | --- |
+| POST | `/auth/register`, `/auth/login` · GET `/auth/me` | publik / login |
+| GET | `/venues`, `/venues/:id`, `/venues/:id/availability?date=` | publik |
+| POST | `/bookings` (`court_id, date, start_hour, duration, pay_type`) | pemain |
+| GET | `/bookings/me`, `/bookings/:id` | pemain |
+| POST | `/bookings/:id/cancel`, `/bookings/:id/simulate-payment` | pemain |
+| GET/POST/PATCH | `/mitra/venue`, `/mitra/schedule`, `/mitra/bookings`, `/mitra/stats` | mitra |
+| POST | `/mitra/bookings/:id/settle`, `/mitra/bookings/:id/cancel` | mitra |
+| GET/POST/PUT | `/admin/stats`, `/admin/venues/:id/(approve\|reject\|request-docs)`, `/admin/settings`, `/admin/disputes` | admin |
+| POST | `/webhooks/payment` | penyedia pembayaran (HMAC) |
+| POST | `/jobs/cleanup`, `/jobs/reminder` | cron (`x-cron-secret`) |
+
+## Keamanan
+
+- Ganti kata sandi akun demo, atau jangan jalankan `npm run seed` di database yang dipakai orang sungguhan. Set `VITE_DEMO=false` di Vercel untuk menyembunyikan tombol akun demo di halaman login.
+- `JWT_SECRET` wajib diisi di production. Server menolak jalan tanpa variabel ini.
+- Endpoint login dibatasi 50 percobaan per 15 menit per IP.
+- Jangan commit file `.env`. File ini sudah masuk `.gitignore`.
+
+## Cross-platform
+
+- **Android / Windows / macOS / Linux (Chrome atau Edge):** buka situsnya, lalu klik **Pasang aplikasi** (atau ikon pasang di address bar).
+- **iPhone / iPad:** buka di Safari, ketuk **Bagikan → Tambah ke Layar Utama**.
+- Untuk masuk Play Store, PWA ini bisa dibungkus dengan Trusted Web Activity (Bubblewrap/PWABuilder). Untuk App Store, bisa dibungkus dengan Capacitor.

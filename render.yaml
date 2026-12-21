@@ -1,0 +1,41 @@
+# Render Blueprint: Dashboard Render > New > Blueprint > pilih repo ini.
+services:
+  - type: web
+    name: futsalyuk-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: server
+    # Skema database dijalankan ulang tiap deploy (aman, idempoten).
+    buildCommand: npm ci && npm run migrate
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false # isi dengan connection string Neon (pooled)
+      - key: CORS_ORIGIN
+        sync: false # isi dengan URL Vercel, mis. https://futsalyuk.vercel.app
+      - key: JWT_SECRET
+        generateValue: true
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: CRON_SECRET
+        generateValue: true
+      - key: PAYMENT_PROVIDER
+        value: mock
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        value: auto
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_PUBLIC_URL
+        sync: false
