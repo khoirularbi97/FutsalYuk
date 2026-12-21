@@ -21,9 +21,13 @@ app.set('trust proxy', 1); // Render berada di belakang proxy
 app.use(helmet());
 
 const origins = (process.env.CORS_ORIGIN || 'http://localhost:5173').split(',').map((s) => s.trim()).filter(Boolean);
+// Asal (origin) aplikasi native: Capacitor Android/iOS dan Electron desktop.
+const NATIVE_ORIGINS = ['https://localhost', 'capacitor://localhost', 'app://futsalyuk'];
+const allowNative = process.env.ALLOW_NATIVE_APPS !== 'false';
 app.use(cors({
   origin: (origin, cb) => {
     if (!origin || origins.includes('*') || origins.includes(origin)) return cb(null, true);
+    if (allowNative && NATIVE_ORIGINS.includes(origin)) return cb(null, true);
     // Izinkan preview deployment Vercel milik project yang sama, mis. futsalyuk-git-xxx.vercel.app
     if (origins.some((o) => o.endsWith('.vercel.app')) && /^https:\/\/futsalyuk[\w-]*\.vercel\.app$/.test(origin)) return cb(null, true);
     cb(null, false);

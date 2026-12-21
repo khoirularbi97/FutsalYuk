@@ -1,0 +1,61 @@
+{
+  "name": "futsalyuk-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FutsalYuk untuk Windows, macOS, dan Linux (Electron)",
+  "homepage": "https://github.com/khoirularbi97/FutsalYuk",
+  "author": {
+    "name": "FutsalYuk Kelompok 4",
+    "email": "futsalyuk@example.com"
+  },
+  "license": "UNLICENSED",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never"
+  },
+  "build": {
+    "appId": "id.futsalyuk.app",
+    "productName": "FutsalYuk",
+    "artifactName": "FutsalYuk-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "web/**/*"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Utility",
+      "icon": "build/icon.png",
+      "maintainer": "FutsalYuk Kelompok 4 <futsalyuk@example.com>"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.sports",
+      "icon": "build/icon.png"
+    },
+    "publish": []
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

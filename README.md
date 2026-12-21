@@ -55,6 +55,9 @@ web/               React PWA
   public/          ikon PWA, logo, gambar
 render.yaml        Blueprint Render
 web/vercel.json    Konfigurasi Vercel (SPA + service worker)
+web/capacitor.config.json, web/assets/   Konfigurasi & ikon Android/iOS
+desktop/           Pembungkus Electron (Windows, macOS, Linux)
+.github/workflows/build-apps.yml         Build semua platform
 ```
 
 ## Menjalankan di komputer sendiri
@@ -151,6 +154,39 @@ S3_PUBLIC_URL=https://<domain-publik-bucket>   # opsional; tanpa ini dipakai pre
 
 Atur juga CORS di bucket supaya `PUT` dari domain Vercel diizinkan, karena foto diunggah langsung dari browser. Neon Object Storage memakai API S3 yang sama, jadi cukup ganti endpoint dan kredensialnya. Cek dulu ketersediaan region dan harganya di dokumentasi Neon.
 
+## Build aplikasi Android, iOS, Windows, macOS, Linux (GitHub Actions)
+
+Workflow `.github/workflows/build-apps.yml` membungkus aplikasi web yang sama menjadi aplikasi native:
+
+| Platform | Teknologi | Hasil |
+| --- | --- | --- |
+| Android | Capacitor | `FutsalYuk-android-debug.apk` (langsung bisa dipasang); `.apk` + `.aab` rilis kalau keystore diisi |
+| iOS | Capacitor | `FutsalYuk-ios-unsigned.ipa` dan build Simulator |
+| Windows | Electron | installer `.exe` |
+| Linux | Electron | `.AppImage` dan `.deb` |
+| macOS | Electron | `.dmg` |
+
+**Cara menjalankan**
+
+1. Di GitHub, buka **Settings → Secrets and variables → Actions → Variables**, lalu tambahkan `VITE_API_URL` = URL API di Render. Opsional: `VITE_DEMO=false` untuk menyembunyikan tombol akun demo.
+2. Buka tab **Actions → Build aplikasi → Run workflow**. Setelah selesai (±15–25 menit), unduh hasilnya di bagian **Artifacts** pada halaman run tersebut.
+3. Untuk rilis resmi, buat tag: `git tag v1.0.0 && git push origin v1.0.0`. Semua file otomatis dilampirkan di **Releases**.
+
+**Catatan per platform**
+
+- **Android:** APK debug bisa langsung dipasang (izinkan "instal dari sumber tidak dikenal"). Untuk Play Store, buat keystore sekali:
+  ```bash
+  keytool -genkey -v -keystore futsalyuk.jks -alias futsalyuk -keyalg RSA -keysize 2048 -validity 10000
+  base64 -w0 futsalyuk.jks   # salin hasilnya
+  ```
+  Lalu isi secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Simpan keystore baik-baik, karena kalau hilang, update aplikasi di Play Store tidak bisa dikirim lagi.
+- **iOS:** Apple mewajibkan tanda tangan. File `.ipa` tanpa tanda tangan tidak bisa langsung dipasang di iPhone, tetapi bisa dipakai untuk sideload (misalnya AltStore) atau diuji di Simulator. Untuk TestFlight atau App Store, dibutuhkan akun Apple Developer (berbayar per tahun) beserta sertifikat dan provisioning profile. Sambil menunggu itu, pengguna iPhone bisa memakai versi PWA (Safari → Bagikan → Tambah ke Layar Utama).
+- **Windows / macOS:** installer belum ditandatangani. Windows SmartScreen akan menampilkan peringatan (klik *More info → Run anyway*), dan macOS perlu klik kanan → *Open* saat pertama kali dibuka. Build macOS mengikuti arsitektur runner (Apple Silicon).
+- **CORS:** API otomatis mengizinkan asal aplikasi native (`https://localhost` untuk Android, `capacitor://localhost` untuk iOS, `app://futsalyuk` untuk desktop). Set `ALLOW_NATIVE_APPS=false` di Render untuk mematikannya.
+- Ganti `author.email` di `desktop/package.json` dengan email tim sebelum rilis.
+
+Build lokal (opsional): `cd web && npm run cap:android`, lalu buka folder `web/android` di Android Studio. Untuk desktop: `npm run build:native` di `web`, salin `web/dist` ke `desktop/web`, lalu `cd desktop && npm install && npm run dist`.
+
 ## Pembayaran
 
 `PAYMENT_PROVIDER=mock` adalah mode simulasi untuk demo dan tugas. Halaman bayar menampilkan QR dan tombol **Simulasikan pembayaran berhasil**, tanpa uang sungguhan.
@@ -183,4 +219,4 @@ Untuk memakai penyedia asli (misalnya Midtrans atau Xendit), tambahkan adapter d
 
 - **Android / Windows / macOS / Linux (Chrome atau Edge):** buka situsnya, lalu klik **Pasang aplikasi** (atau ikon pasang di address bar).
 - **iPhone / iPad:** buka di Safari, ketuk **Bagikan → Tambah ke Layar Utama**.
-- Untuk masuk Play Store, PWA ini bisa dibungkus dengan Trusted Web Activity (Bubblewrap/PWABuilder). Untuk App Store, bisa dibungkus dengan Capacitor.
+- Aplikasi native (Android, iOS, Windows, macOS, Linux) dibuat otomatis lewat GitHub Actions. Lihat bagian **Build aplikasi** di atas.

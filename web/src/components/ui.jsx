@@ -73,12 +73,13 @@ export function InstallButton() {
   const [iosTip, setIosTip] = useState(false);
   const standalone = typeof window !== 'undefined' && (matchMedia('(display-mode: standalone)').matches || navigator.standalone);
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const native = window.Capacitor?.isNativePlatform?.() || /Electron/.test(navigator.userAgent);
   useEffect(() => {
     const h = (e) => { e.preventDefault(); setEvt(e); };
     addEventListener('beforeinstallprompt', h);
     return () => removeEventListener('beforeinstallprompt', h);
   }, []);
-  if (standalone || (!evt && !ios)) return null;
+  if (native || standalone || (!evt && !ios)) return null;
   return (
     <>
       <button className="btn sm" type="button" onClick={() => (evt ? evt.prompt() : setIosTip(true))}>{Icon.download}Pasang aplikasi</button>

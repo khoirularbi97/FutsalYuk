@@ -6,6 +6,8 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
+      // Build aplikasi native (Capacitor/Electron) tidak butuh service worker.
+      disable: process.env.NATIVE_BUILD === 'true',
       registerType: 'autoUpdate',
       includeAssets: ['favicon.png', 'apple-touch-icon.png', 'ball.png', 'court.jpg'],
       manifest: {

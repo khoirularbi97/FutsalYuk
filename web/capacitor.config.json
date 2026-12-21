@@ -1,0 +1,12 @@
+{
+  "appId": "id.futsalyuk.app",
+  "appName": "FutsalYuk",
+  "webDir": "dist",
+  "backgroundColor": "#071533",
+  "android": {
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "never"
+  }
+}
