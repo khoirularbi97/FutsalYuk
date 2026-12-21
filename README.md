@@ -118,19 +118,22 @@ Urutannya: Neon → Render → Vercel → cron.
 
 > Paket Hobby (gratis) Vercel hanya untuk penggunaan non-komersial. Kalau FutsalYuk dipakai berjualan sungguhan, pindah ke paket Pro.
 
-### 4. Cron (cron-job.org)
+### 4. Cron (cron-job.org), hanya jam operasional
 
-Layanan web gratis Render tidur setelah 15 menit tanpa trafik dan butuh sekitar 1 menit untuk bangun lagi. Buat tiga job di [cron-job.org](https://cron-job.org):
+Layanan web gratis Render tidur setelah 15 menit tanpa trafik dan butuh sekitar 1 menit untuk bangun lagi. Supaya hemat, cron hanya berjalan di jam operasional **06.00–24.00 WIB**. Buat tiga job di [cron-job.org](https://cron-job.org), pilih jadwal **Custom (crontab)**, dan set zona waktu job ke **Asia/Jakarta**:
 
-| Job | URL | Jadwal | Header |
-| --- | --- | --- | --- |
-| Jaga tetap bangun | `GET /health` | tiap 10 menit | – |
-| Lepas slot tak dibayar | `POST /jobs/cleanup` | tiap 10 menit | `x-cron-secret: <CRON_SECRET>` |
-| Pengingat main | `POST /jobs/reminder` | tiap 15 menit | `x-cron-secret: <CRON_SECRET>` |
+| Job | URL | Crontab | Artinya | Header |
+| --- | --- | --- | --- | --- |
+| Jaga tetap bangun | `GET /health` | `*/10 6-23 * * *` | tiap 10 menit, 06.00–23.50 | – |
+| Lepas slot tak dibayar | `POST /jobs/cleanup` | `*/10 6-23 * * *` | tiap 10 menit, 06.00–23.50 | `x-cron-secret: <CRON_SECRET>` |
+| Pengingat main | `POST /jobs/reminder` | `*/15 6-22 * * *` | tiap 15 menit, 06.00–22.45 | `x-cron-secret: <CRON_SECRET>` |
 
 Catatan:
+- Server menyala sekitar 18 jam sehari (±565 jam/bulan dari kuota gratis 750 jam per workspace Render), jadi masih ada sisa untuk satu layanan lain.
+- Sekitar 00.05–06.00 server tidur. Permintaan pertama di jam itu lambat ±1 menit, setelah itu normal. Ping pertama jam 06.00 membangunkan server untuk pemain pagi.
+- Slot yang tidak dibayar juga dilepas otomatis setiap kali jadwal dibuka atau booking dibuat, jadi `/jobs/cleanup` hanya cadangan.
+- Lapangan buka mulai 08.00, jadi pengingat 2 jam sebelumnya paling pagi jatuh jam 06.00. Kalau ada venue yang buka lebih pagi, mulai job reminder lebih awal, misalnya `*/15 4-22 * * *`.
 - `/health` sengaja **tidak menyentuh database**. Dengan begitu compute Neon tetap bisa tidur, dan kuota gratis 100 CU-jam/bulan tidak habis.
-- Satu layanan yang menyala terus memakai sekitar 744 jam/bulan. Kuota gratis Render 750 jam per workspace, jadi cukup untuk satu layanan saja.
 - Untuk produksi sungguhan, pakai paket berbayar Render (tanpa tidur).
 
 ### 5. Foto venue (opsional)
