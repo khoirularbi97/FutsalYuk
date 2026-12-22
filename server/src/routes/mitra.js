@@ -9,6 +9,7 @@ import { mapsLinks } from './venues.js';
 import { METHODS, assertOpen, onsiteByMethod, readPayment, recordPayment } from '../lib/cash.js';
 import { BOOKING_SELECT } from './bookings.js';
 import { events } from '../lib/notify.js';
+import { listPromos, promoInput, savePromo } from '../lib/promos.js';
 
 const later = (pr) => pr.catch((e) => console.error('[notify]', e.message));
 
@@ -67,10 +68,14 @@ const num = (s, min, max, name) => {
   return n;
 };
 
-/** Ubah profil venue: harga, deskripsi, alamat, telepon, jam buka, fasilitas, titik lokasi. */
+/** Ubah profil venue: nama, daerah, harga, deskripsi, alamat, telepon, jam buka, fasilitas, titik lokasi. */
 r.patch('/venue', ah(async (req, res) => {
   const v = await myVenue(req);
   const b = req.body || {};
+  const name = b.name !== undefined ? String(b.name).trim().replace(/\s+/g, ' ') : v.name;
+  const area = b.area !== undefined ? String(b.area).trim().replace(/\s+/g, ' ') : v.area;
+  if (name.length < 3 || name.length > 80) throw new HttpError(400, 'Nama venue 3–80 karakter');
+  if (area.length < 2 || area.length > 60) throw new HttpError(400, 'Daerah 2–60 karakter');
   const next = {
     price_per_hour: b.price_per_hour != null ? int(b.price_per_hour, 'Harga', { min: 10000, max: 5_000_000 }) : v.price_per_hour,
     description: text(b.description, 1000) ?? (b.description === undefined ? v.description : null),
@@ -86,9 +91,10 @@ r.patch('/venue', ah(async (req, res) => {
   if ((next.lat == null) !== (next.lng == null)) throw new HttpError(400, 'Isi latitude dan longitude sekaligus');
   const { rows } = await query(
     `UPDATE venues SET price_per_hour=$2, description=$3, address=$4, phone=$5, open_hour=$6, close_hour=$7,
-            facilities=$8, lat=$9, lng=$10 WHERE id = $1 RETURNING *`,
-    [v.id, next.price_per_hour, next.description, next.address, next.phone, next.open_hour, next.close_hour, next.facilities, next.lat, next.lng],
+            facilities=$8, lat=$9, lng=$10, name=$11, area=$12 WHERE id = $1 RETURNING *`,
+    [v.id, next.price_per_hour, next.description, next.address, next.phone, next.open_hour, next.close_hour, next.facilities, next.lat, next.lng, name, area],
   );
+  if (name !== v.name || area !== v.area) later(events.venueRenamed(v, rows[0]));
   res.json({ venue: { ...rows[0], maps: mapsLinks(rows[0]) } });
 }));
 
@@ -400,6 +406,44 @@ r.post('/bookings/:id/cancel', ah(async (req, res) => {
   res.json({ ok: true, ...out });
 }));
 
+/* ===== Promo venue (ditanggung mitra) ===== */
+r.get('/promos', ah(async (req, res) => {
+  const v = await myVenue(req);
+  res.json({ promos: await listPromos({ query }, 'p.venue_id = $1', [v.id]) });
+}));
+
+r.post('/promos', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const p = await savePromo({ query }, { venueId: v.id, fundedBy: 'mitra', userId: req.user.id, data: promoInput(req.body || {}) });
+  res.status(201).json({ promo: p });
+}));
+
+async function myPromo(req, v) {
+  const { rows } = await query(`SELECT * FROM promos WHERE id = $1 AND venue_id = $2`, [int(req.params.id, 'id'), v.id]);
+  if (!rows[0]) throw new HttpError(404, 'Promo tidak ditemukan');
+  return rows[0];
+}
+
+r.patch('/promos/:id', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const cur = await myPromo(req, v);
+  const p = await savePromo({ query }, { id: cur.id, data: promoInput(req.body || {}, cur) });
+  res.json({ promo: p });
+}));
+
+/** Hapus promo yang belum pernah dipakai; yang sudah dipakai cukup dinonaktifkan (riwayat tetap ada). */
+r.delete('/promos/:id', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const cur = await myPromo(req, v);
+  const { rows } = await query(`SELECT count(*)::int AS n FROM bookings WHERE promo_id = $1`, [cur.id]);
+  if (rows[0].n) {
+    await query(`UPDATE promos SET active = false WHERE id = $1`, [cur.id]);
+    return res.json({ ok: true, deactivated: true });
+  }
+  await query(`DELETE FROM promos WHERE id = $1`, [cur.id]);
+  res.json({ ok: true });
+}));
+
 /* ===== Rekap kas harian ===== */
 
 async function cashReport(c, v, date) {
@@ -488,7 +532,9 @@ r.get('/stats', ah(async (req, res) => {
        COALESCE(sum(duration) FILTER (WHERE play_date = $2 AND status = 'aktif'), 0)::int        AS today_hours,
        COALESCE(sum(paid_amount) FILTER (WHERE play_date = $2 AND status = 'aktif'), 0)::int     AS today_paid,
        COALESCE(sum(total - paid_amount) FILTER (WHERE play_date = $2 AND status = 'aktif'), 0)::int AS today_due_onsite,
-       COALESCE(sum(paid_amount) FILTER (WHERE status = 'aktif' AND source = 'app'), 0)::int     AS app_balance,
+       COALESCE(sum(paid_amount + CASE WHEN promo_funded_by = 'platform' THEN discount ELSE 0 END) FILTER (WHERE status = 'aktif' AND source = 'app'), 0)::int AS app_balance,
+       COALESCE(sum(discount) FILTER (WHERE status = 'aktif' AND promo_funded_by = 'platform'), 0)::int AS promo_subsidy,
+       COALESCE(sum(discount) FILTER (WHERE status = 'aktif' AND promo_funded_by = 'mitra'), 0)::int    AS promo_given,
        count(*) FILTER (WHERE play_date = $2 AND status = 'aktif' AND checked_in_at IS NOT NULL)::int AS today_checked_in
      FROM bookings WHERE venue_id = $1`,
     [v.id, date],

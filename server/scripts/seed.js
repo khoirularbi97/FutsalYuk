@@ -154,4 +154,22 @@ async function extras() {
     }
   }
   console.log('Detail venue contoh (fasilitas, lokasi, ulasan) siap.');
+
+  // Promo contoh (sekali saja): jam sepi Garuda, kode venue, dan promo platform untuk pengguna baru.
+  const { rows: pc } = await pool.query(`SELECT count(*)::int AS n FROM promos`);
+  if (pc[0].n === 0) {
+    const { rows: g } = await pool.query(`SELECT id FROM venues WHERE name = 'Lapangan Garuda'`);
+    if (g[0]) {
+      await pool.query(
+        `INSERT INTO promos (venue_id, funded_by, title, kind, value, max_discount, days, start_hour, end_hour)
+         VALUES ($1, 'mitra', 'Jam sepi hemat', 'percent', 20, 50000, '{1,2,3,4,5}', 8, 15)`, [g[0].id]);
+      await pool.query(
+        `INSERT INTO promos (venue_id, funded_by, code, title, kind, value, min_hours, per_user, quota)
+         VALUES ($1, 'mitra', 'GARUDA2JAM', 'Main 2 jam lebih hemat', 'amount', 30000, 2, 3, 200)`, [g[0].id]);
+    }
+    await pool.query(
+      `INSERT INTO promos (venue_id, funded_by, code, title, kind, value, per_user, quota, new_users_only)
+       VALUES (NULL, 'platform', 'MAINPERTAMA', 'Booking pertama di FutsalYuk', 'amount', 20000, 1, 500, true)`);
+    console.log('Promo contoh: jam sepi Garuda (otomatis), GARUDA2JAM, MAINPERTAMA.');
+  }
 }

@@ -26,6 +26,11 @@ function VenueBody({ data }) {
   const [pay, setPay] = useState('dp');
   const [avail, setAvail] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState(null);          // perkiraan harga dari server (promo dihitung di sana)
+  const [code, setCode] = useState('');       // kode promo yang sudah diterapkan
+  const [codeInput, setCodeInput] = useState('');
+  const [codeOpen, setCodeOpen] = useState(false);
+  const [codeErr, setCodeErr] = useState('');
 
   useEffect(() => {
     let live = true;
@@ -50,13 +55,42 @@ function VenueBody({ data }) {
 
   const dur = sel ? sel.to - sel.from + 1 : 0;
   const sewa = venue.price_per_hour * dur;
+  const promoHours = new Set(avail?.promo_hours || []);
+
+  // Hitung ulang harga setiap pilihan berubah. Kode yang tidak lagi berlaku dilepas dengan pesan.
+  useEffect(() => {
+    if (!sel) { setQ(null); return undefined; }
+    let live = true;
+    const body = { court_id: court, date, start_hour: sel.from, duration: sel.to - sel.from + 1, ...(code ? { code } : {}) };
+    api('/bookings/quote', { method: 'POST', body })
+      .then((r) => { if (live) { setQ(r); setCodeErr(''); } })
+      .catch((e) => {
+        if (!live) return;
+        if (code) { setCodeErr(`${code}: ${e.message}`); setCode(''); } else setQ(null);
+      });
+    return () => { live = false; };
+  }, [court, date, sel?.from, sel?.to, code]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function applyCode(e) {
+    e.preventDefault();
+    const c = codeInput.trim().toUpperCase();
+    if (!c) return;
+    if (!sel) { setCodeErr('Pilih jam main dulu, lalu terapkan kode.'); return; }
+    setCodeErr('');
+    try {
+      const r = await api('/bookings/quote', { method: 'POST', body: { court_id: court, date, start_hour: sel.from, duration: dur, code: c } });
+      setQ(r); setCode(c); setCodeOpen(false); toast(`Kode ${c} dipakai: hemat ${rp(r.discount)}.`);
+    } catch (x) { setCodeErr(x.message); }
+  }
+  const total = q ? q.total : sewa;
+  const discount = q?.discount || 0;
   const selectedCourt = courts.find((c) => c.id === court);
   const courtName = selectedCourt?.name;
 
   async function book() {
     setBusy(true);
     try {
-      const r = await api('/bookings', { method: 'POST', body: { court_id: court, date, start_hour: sel.from, duration: dur, pay_type: pay } });
+      const r = await api('/bookings', { method: 'POST', body: { court_id: court, date, start_hour: sel.from, duration: dur, pay_type: pay, ...(code ? { code } : {}) } });
       nav(`/app/bayar/${r.booking.id}`);
     } catch (e) {
       toast(e.message);
@@ -92,6 +126,14 @@ function VenueBody({ data }) {
       </div>
 
       <div className="gdark" style={{ flex: 1, borderRadius: '26px 26px 0 0', padding: '20px 18px 110px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+        {data.promos?.length > 0 && (
+          <section aria-label="Promo" className="promobox">
+            {data.promos.map((p) => (
+              <div key={p.id} className="promorow"><span className="ptag">{p.label}</span><span><b>{p.title}</b>{p.rules && <small>{p.rules}</small>}</span></div>
+            ))}
+            <small className="mute">Potongan otomatis saat memilih jam yang sesuai.</small>
+          </section>
+        )}
         {venue.description && <p style={{ margin: 0, color: '#DCE7FF', fontSize: 14 }}>{venue.description}</p>}
 
         {venue.facilities?.length > 0 && (
@@ -127,14 +169,30 @@ function VenueBody({ data }) {
         </section>
 
         <section aria-labelledby="jam">
-          <div className="row"><h2 id="jam" style={{ fontSize: 15 }}>Jam main · {rp(venue.price_per_hour)}/jam</h2><span className="mute" style={{ fontSize: 11 }}>Dicoret = tidak tersedia</span></div>
+          <div className="row"><h2 id="jam" style={{ fontSize: 15 }}>Jam main · {rp(venue.price_per_hour)}/jam</h2><span className="mute" style={{ fontSize: 11 }}>Dicoret = tidak tersedia{promoHours.size ? ' · % = promo' : ''}</span></div>
           {!avail ? <div className="spin" /> : (
             <div className="slots" style={{ marginTop: 8 }}>
-              {hours.map((h) => <button key={h} disabled={blocked(h)} aria-pressed={!!sel && h >= sel.from && h <= sel.to} aria-label={`${h}.00 sampai ${h + 1}.00`} onClick={() => tap(h)}>{h}.00</button>)}
+              {hours.map((h) => <button key={h} className={promoHours.has(h) && !blocked(h) ? 'promo' : undefined} disabled={blocked(h)} aria-pressed={!!sel && h >= sel.from && h <= sel.to} aria-label={`${h}.00 sampai ${h + 1}.00${promoHours.has(h) ? ', ada promo' : ''}`} onClick={() => tap(h)}>{h}.00</button>)}
             </div>
           )}
           <div className="glass" style={{ marginTop: 10, fontSize: 13, borderRadius: 12, padding: '10px 12px' }} aria-live="polite">
-            {sel ? <b style={{ color: 'var(--lime)' }}>{courtName} · {sel.from}.00–{sel.to + 1}.00 · {dur} jam · {rp(sewa)}{dur === 1 ? '. Ketuk jam lain sesudahnya untuk main lebih lama.' : ''}</b> : <span className="mute">Ketuk jam mulai.</span>}
+            {sel ? (
+              <b style={{ color: 'var(--lime)' }}>{courtName} · {sel.from}.00–{sel.to + 1}.00 · {dur} jam · {discount > 0 && <s className="mute" style={{ fontWeight: 600 }}>{rp(sewa)}</s>} {rp(total)}{dur === 1 ? '. Ketuk jam lain sesudahnya untuk main lebih lama.' : ''}</b>
+            ) : <span className="mute">Ketuk jam mulai.</span>}
+            {sel && q?.promo && <div style={{ marginTop: 6, color: '#C8F9D9' }}>🏷️ {q.promo.title}: hemat <b>{rp(discount)}</b>{q.promo.code ? ` (kode ${q.promo.code})` : ''}</div>}
+          </div>
+          <div style={{ marginTop: 8 }}>
+            {code ? (
+              <div className="row small"><span>Kode <b>{code}</b> dipakai</span><button className="btn sm" onClick={() => { setCode(''); setCodeInput(''); }}>Hapus kode</button></div>
+            ) : codeOpen ? (
+              <form onSubmit={applyCode} style={{ display: 'flex', gap: 8 }}>
+                <input className="codeinp" aria-label="Kode promo" value={codeInput} onChange={(e) => setCodeInput(e.target.value.toUpperCase())} placeholder="KODEPROMO" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={20} />
+                <button className="btn sm pri" disabled={!codeInput.trim()}>Pakai</button>
+              </form>
+            ) : (
+              <button className="linkbtn" onClick={() => setCodeOpen(true)}>Punya kode promo?</button>
+            )}
+            {codeErr && <div className="err small" role="alert" style={{ marginTop: 6 }}>{codeErr}</div>}
           </div>
         </section>
 
@@ -152,7 +210,7 @@ function VenueBody({ data }) {
       <div className="paybar gdark">
         <div style={{ flex: 1 }}>
           <div className="mute" style={{ fontSize: 11 }}>{sel ? `${dur} jam · ${pay === 'dp' ? 'DP sekarang' : 'bayar lunas'} + biaya layanan` : 'Pilih jam main dulu'}</div>
-          <b style={{ fontSize: 19 }}>{sel ? rp(pay === 'dp' ? sewa / 2 : sewa) : '—'}</b>
+          <b style={{ fontSize: 19 }}>{sel ? rp(pay === 'dp' ? Math.round(total / 2) : total) : '—'}</b>{sel && discount > 0 && <span className="chip c-lime" style={{ marginLeft: 6, fontSize: 11 }}>hemat {rp(discount)}</span>}
         </div>
         <button className="btn pri" disabled={!sel || busy} onClick={book}>{busy ? 'Menahan slot…' : 'Lanjut bayar'}</button>
       </div>

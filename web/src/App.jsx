@@ -14,6 +14,8 @@ import MitraVenue from './pages/mitra/Venue.jsx';
 import MitraReviews from './pages/mitra/Reviews.jsx';
 import MitraScan from './pages/mitra/Scan.jsx';
 import MitraCash from './pages/mitra/Cash.jsx';
+import Promos from './pages/Promos.jsx';
+import Profile from './pages/Profile.jsx';
 import AdminReviews from './pages/admin/Reviews.jsx';
 import AdminOverview from './pages/admin/Overview.jsx';
 import AdminVerify from './pages/admin/Verify.jsx';
@@ -35,7 +37,9 @@ const MITRA_NAV = [
   { to: '/mitra/booking', label: 'Booking', icon: NAV_ICON.list, main: true },
   { to: '/mitra/kas', label: 'Rekap kas', short: 'Kas', icon: NAV_ICON.cash },
   { to: '/mitra/venue', label: 'Venue & lapangan', short: 'Venue', icon: NAV_ICON.venue },
+  { to: '/mitra/promo', label: 'Promo', icon: NAV_ICON.tag },
   { to: '/mitra/ulasan', label: 'Ulasan', icon: NAV_ICON.star },
+  { to: '/mitra/profil', label: 'Profil akun', short: 'Profil', icon: NAV_ICON.user },
 ];
 const ADMIN_NAV = [
   { to: '/admin', label: 'Ringkasan', icon: NAV_ICON.dash, main: true },
@@ -43,7 +47,9 @@ const ADMIN_NAV = [
   { to: '/admin/transaksi', label: 'Transaksi', icon: NAV_ICON.money, main: true },
   { to: '/admin/sengketa', label: 'Sengketa & refund', short: 'Sengketa', icon: NAV_ICON.alert, main: true },
   { to: '/admin/ulasan', label: 'Moderasi ulasan', short: 'Ulasan', icon: NAV_ICON.star },
+  { to: '/admin/promo', label: 'Promo platform', short: 'Promo', icon: NAV_ICON.tag },
   { to: '/admin/pengaturan', label: 'Pengaturan', icon: NAV_ICON.gear },
+  { to: '/admin/profil', label: 'Profil akun', short: 'Profil', icon: NAV_ICON.user },
 ];
 
 export default function App() {
@@ -58,6 +64,7 @@ export default function App() {
         <Route path="venue/:id" element={<VenuePage />} />
         <Route path="bayar/:id" element={<PayPage />} />
         <Route path="booking" element={<MyBookings />} />
+        <Route path="profil" element={<Profile player />} />
       </Route>
 
       <Route path="/mitra" element={<Guard role="mitra"><DashShell nav={MITRA_NAV} subtitle="Mitra" /></Guard>}>
@@ -68,6 +75,8 @@ export default function App() {
         <Route path="booking" element={<MitraBookings />} />
         <Route path="venue" element={<MitraVenue />} />
         <Route path="ulasan" element={<MitraReviews />} />
+        <Route path="promo" element={<Promos base="/mitra/promos" />} />
+        <Route path="profil" element={<Profile />} />
       </Route>
 
       <Route path="/admin" element={<Guard role="admin"><DashShell nav={ADMIN_NAV} subtitle="SuperAdmin" /></Guard>}>
@@ -77,6 +86,8 @@ export default function App() {
         <Route path="sengketa" element={<AdminDisputes />} />
         <Route path="ulasan" element={<AdminReviews />} />
         <Route path="pengaturan" element={<AdminSettings />} />
+        <Route path="promo" element={<Promos base="/admin/promos" platform />} />
+        <Route path="profil" element={<Profile />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

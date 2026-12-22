@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { query, tx } from '../db.js';
 import { auth } from '../lib/auth.js';
-import { cancelBooking, createBooking, dueNow, expireHolds, markPaid, refundFor } from '../lib/bookings.js';
+import { cancelBooking, createBooking, dueNow, expireHolds, markPaid, refundFor, quote } from '../lib/bookings.js';
+import { publicPromo } from '../lib/promos.js';
 import { HttpError, ah, int, isDate, nowWib, ticketPayload } from '../lib/util.js';
 import { provider } from '../payments/index.js';
 import { events } from '../lib/notify.js';
@@ -28,8 +29,21 @@ const paymentInfo = (b) => ({
 });
 
 /** Pemain membuat booking (1–6 jam berurutan). Slot ditahan 10 menit sampai bayar. */
+/** Hitung harga + promo sebelum booking (tidak menahan slot). */
+r.post('/quote', auth('pemain'), ah(async (req, res) => {
+  const { court_id, date, start_hour, duration = 1, code } = req.body || {};
+  if (!isDate(date)) throw new HttpError(400, 'Tanggal tidak valid');
+  const q = await quote({ query }, {
+    courtId: int(court_id, 'court_id'), date,
+    startHour: int(start_hour, 'start_hour', { min: 0, max: 23 }),
+    duration: int(duration, 'duration', { min: 1, max: 6 }),
+    userId: req.user.id, code: code ? String(code).slice(0, 30) : undefined,
+  });
+  res.json({ ...q, promo: publicPromo(q.promo) });
+}));
+
 r.post('/', auth('pemain'), ah(async (req, res) => {
-  const { court_id, date, start_hour, duration = 1, pay_type = 'dp' } = req.body || {};
+  const { court_id, date, start_hour, duration = 1, pay_type = 'dp', code } = req.body || {};
   if (!isDate(date)) throw new HttpError(400, 'Tanggal tidak valid');
   if (!['dp', 'lunas'].includes(pay_type)) throw new HttpError(400, 'Jenis pembayaran tidak valid');
   await expireHolds();
@@ -42,6 +56,7 @@ r.post('/', auth('pemain'), ah(async (req, res) => {
     userId: req.user.id,
     name: req.user.name,
     source: 'app',
+    code: code ? String(code).slice(0, 30) : undefined,
   }));
   let charge;
   try {

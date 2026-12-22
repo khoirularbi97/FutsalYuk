@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { events } from '../lib/notify.js';
+import { listPromos, promoInput, savePromo } from '../lib/promos.js';
 import { query } from '../db.js';
 import { auth } from '../lib/auth.js';
 import { HttpError, ah, int } from '../lib/util.js';
@@ -16,8 +17,10 @@ r.get('/stats', ah(async (_req, res) => {
       (SELECT count(*)::int FROM users  WHERE role = 'pemain')    AS players,
       count(*) FILTER (WHERE status = 'aktif')::int                                   AS bookings_active,
       count(*) FILTER (WHERE status = 'aktif' AND source = 'app')::int                AS bookings_app,
-      COALESCE(sum(total) FILTER (WHERE status = 'aktif'), 0)::bigint                 AS gmv,
-      COALESCE(sum(service_fee) FILTER (WHERE status = 'aktif' AND source = 'app'), 0)::bigint AS platform_revenue,
+      COALESCE(sum(total + CASE WHEN promo_funded_by = 'platform' THEN discount ELSE 0 END) FILTER (WHERE status = 'aktif'), 0)::bigint AS gmv,
+      (COALESCE(sum(service_fee) FILTER (WHERE status = 'aktif' AND source = 'app'), 0)
+        - COALESCE(sum(discount) FILTER (WHERE status = 'aktif' AND promo_funded_by = 'platform'), 0))::bigint AS platform_revenue,
+      COALESCE(sum(discount) FILTER (WHERE status = 'aktif' AND promo_funded_by = 'platform'), 0)::bigint AS promo_subsidy,
       (SELECT count(*)::int FROM disputes WHERE status = 'open')  AS disputes_open
     FROM bookings`);
   const per = await query(`
@@ -25,7 +28,7 @@ r.get('/stats', ah(async (_req, res) => {
       FROM venues v LEFT JOIN bookings b ON b.venue_id = v.id
      WHERE v.status = 'aktif' GROUP BY v.id ORDER BY bookings DESC`);
   const s = rows[0];
-  res.json({ ...s, gmv: Number(s.gmv), platform_revenue: Number(s.platform_revenue), per_venue: per.rows });
+  res.json({ ...s, gmv: Number(s.gmv), platform_revenue: Number(s.platform_revenue), promo_subsidy: Number(s.promo_subsidy), per_venue: per.rows });
 }));
 
 r.get('/venues', ah(async (req, res) => {
@@ -50,6 +53,23 @@ r.post('/venues/:id/:action', ah(async (req, res) => {
   if (!rows[0]) throw new HttpError(404, 'Venue tidak ditemukan');
   events.venueStatus(rows[0], a[1]).catch((e) => console.error('[notify]', e.message));
   res.json({ venue: rows[0] });
+}));
+
+/* ===== Promo platform (ditanggung FutsalYuk dari biaya layanan) ===== */
+r.get('/promos', ah(async (_req, res) => {
+  res.json({ promos: await listPromos({ query }, `p.funded_by = 'platform'`, []) });
+}));
+
+r.post('/promos', ah(async (req, res) => {
+  const venueId = req.body?.venue_id ? int(req.body.venue_id, 'Venue') : null;
+  const p = await savePromo({ query }, { venueId, fundedBy: 'platform', userId: req.user.id, data: promoInput(req.body || {}) });
+  res.status(201).json({ promo: p });
+}));
+
+r.patch('/promos/:id', ah(async (req, res) => {
+  const { rows } = await query(`SELECT * FROM promos WHERE id = $1 AND funded_by = 'platform'`, [int(req.params.id, 'id')]);
+  if (!rows[0]) throw new HttpError(404, 'Promo tidak ditemukan');
+  res.json({ promo: await savePromo({ query }, { id: rows[0].id, data: promoInput(req.body || {}, rows[0]) }) });
 }));
 
 r.get('/transactions', ah(async (req, res) => {

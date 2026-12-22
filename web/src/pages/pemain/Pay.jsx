@@ -61,7 +61,9 @@ function Waiting({ data, reload }) {
         <div className="glass" style={{ borderRadius: 18, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div className="kv"><span className="mute">Venue</span><b>{b.venue_name}</b></div>
           <div className="kv"><span className="mute">Jadwal</span><b>{dLabel(b.play_date)} · {timeRange(b)} · {courtLabel(b.court_name)}</b></div>
-          <div className="kv"><span className="mute">{b.pay_type === 'dp' ? 'Uang muka 50%' : 'Harga sewa'}</span><b>{rp(dueNow(b))}</b></div>
+          {b.discount > 0 && <div className="kv"><span className="mute">Harga normal</span><b><s>{rp(b.base_total)}</s></b></div>}
+          {b.discount > 0 && <div className="kv"><span className="mute">Promo</span><b style={{ color: '#A7F3C0' }}>−{rp(b.discount)}</b></div>}
+          <div className="kv"><span className="mute">{b.pay_type === 'dp' ? `Uang muka 50% dari ${rp(b.total)}` : 'Harga sewa'}</span><b>{rp(dueNow(b))}</b></div>
           <div className="kv"><span className="mute">Biaya layanan</span><b>{rp(b.service_fee)}</b></div>
         </div>
         {payment.sandbox && (

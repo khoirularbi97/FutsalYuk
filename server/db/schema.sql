@@ -217,3 +217,36 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   last_used_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS push_subscriptions_user ON push_subscriptions (user_id);
+
+-- ===== Promo =====
+-- venue_id NULL = promo platform untuk semua venue. code NULL = promo otomatis (tanpa kode).
+CREATE TABLE IF NOT EXISTS promos (
+  id             SERIAL PRIMARY KEY,
+  venue_id       INT REFERENCES venues(id) ON DELETE CASCADE,
+  funded_by      TEXT NOT NULL CHECK (funded_by IN ('mitra', 'platform')),
+  code           TEXT,
+  title          TEXT NOT NULL,
+  kind           TEXT NOT NULL CHECK (kind IN ('percent', 'amount')),
+  value          INT NOT NULL CHECK (value > 0),
+  max_discount   INT,
+  min_hours      INT NOT NULL DEFAULT 1,
+  days           INT[],                 -- 0 = Minggu … 6 = Sabtu; NULL = setiap hari
+  start_hour     INT,                   -- jam main yang dapat potongan [start_hour, end_hour)
+  end_hour       INT,
+  valid_from     DATE,
+  valid_until    DATE,
+  quota          INT,                   -- total pemakaian; NULL = tanpa batas
+  per_user       INT,                   -- pemakaian per pemain; NULL = tanpa batas
+  new_users_only BOOLEAN NOT NULL DEFAULT false,
+  active         BOOLEAN NOT NULL DEFAULT true,
+  created_by     INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS promos_code ON promos (upper(code)) WHERE code IS NOT NULL;
+CREATE INDEX IF NOT EXISTS promos_venue ON promos (venue_id);
+
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS base_total INT;          -- harga sebelum diskon
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS discount INT NOT NULL DEFAULT 0;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS promo_id INT REFERENCES promos(id) ON DELETE SET NULL;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS promo_funded_by TEXT;    -- 'mitra' | 'platform'
+CREATE INDEX IF NOT EXISTS bookings_promo ON bookings (promo_id);

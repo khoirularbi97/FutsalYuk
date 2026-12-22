@@ -117,6 +117,10 @@ export const events = {
   async venueRegistered(venue) {
     await notify(await adminIds(), { kind: 'venue_pending', key: `venue:${venue.id}`, title: `Mitra baru menunggu verifikasi`, body: `${venue.name} · ${venue.area}`, url: '/admin/verifikasi' });
   },
+  async venueRenamed(before, after) {
+    const what = [before.name !== after.name && `nama "${before.name}" → "${after.name}"`, before.area !== after.area && `daerah ${before.area} → ${after.area}`].filter(Boolean).join(', ');
+    await notify(await adminIds(), { kind: 'venue_renamed', title: `Mitra mengubah data venue`, body: `${what}.`, url: '/admin/verifikasi' });
+  },
   async venueStatus(venue, label) {
     await notify(venue.owner_id, { kind: 'venue_status', title: `Status venue: ${label}`, body: venue.status === 'aktif' ? `${venue.name} sudah tampil di aplikasi pemain.` : venue.docs_note || venue.name, url: '/mitra' });
   },

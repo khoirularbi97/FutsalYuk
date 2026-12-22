@@ -1,10 +1,24 @@
 import { Router } from 'express';
+import { eligibleHours, promoLabel, publicPromo } from '../lib/promos.js';
 import { query } from '../db.js';
 import { expireHolds } from '../lib/bookings.js';
 import { photoUrl } from '../lib/storage.js';
 import { HttpError, ah, int, isDate, nowWib } from '../lib/util.js';
 
 const r = Router();
+
+/** Promo otomatis (tanpa kode) yang masih berlaku untuk venue-venue ini, termasuk promo platform. */
+async function autoPromos(venueIds, today) {
+  const { rows } = await query(
+    `SELECT * FROM promos p WHERE p.code IS NULL AND p.active AND (p.venue_id IS NULL OR p.venue_id = ANY($1::int[]))
+        AND (p.valid_until IS NULL OR p.valid_until >= $2)
+        AND (p.quota IS NULL OR (SELECT count(*) FROM bookings b WHERE b.promo_id = p.id AND b.status IN ('hold','aktif')) < p.quota)
+        AND NOT p.new_users_only
+      ORDER BY p.id`, [venueIds, today]);
+  return rows;
+}
+const promosFor = (all, venueId) => all.filter((p) => p.venue_id === null || p.venue_id === venueId);
+
 
 /** Jarak dua titik (km), rumus haversine. */
 export function distanceKm(lat1, lng1, lat2, lng2) {
@@ -52,6 +66,7 @@ r.get('/', ah(async (req, res) => {
     [date, hour],
   );
   const takenBy = Object.fromEntries(taken.map((t) => [t.venue_id, t.n]));
+  const promos = await autoPromos(venues.map((v) => v.id), date);
   let list = await Promise.all(venues.map(async (v) => {
     const hoursLeft = Math.max(0, v.close_hour - Math.max(v.open_hour, hour + 1));
     const { photo_key, ...rest } = v;
@@ -64,6 +79,10 @@ r.get('/', ah(async (req, res) => {
       rating_avg: v.rating_avg == null ? null : Number(v.rating_avg),
       free_today: Math.max(0, hoursLeft * v.courts - (takenBy[v.id] || 0)),
       photo_url: photo_key ? await photoUrl(photo_key) : null,
+      promo: (() => {
+        const best = promosFor(promos, v.id).sort((a, b) => (b.kind === 'percent' ? b.value * v.price_per_hour / 100 : b.value) - (a.kind === 'percent' ? a.value * v.price_per_hour / 100 : a.value))[0];
+        return best ? promoLabel(best) : null;
+      })(),
     };
   }));
   const sort = req.query.sort;
@@ -110,6 +129,7 @@ r.get('/:id', ah(async (req, res) => {
       breakdown: Object.fromEntries([5, 4, 3, 2, 1].map((s) => [s, breakdown.rows.find((b) => b.rating === s)?.n || 0])),
     },
     reviews: reviews.rows,
+    promos: (await autoPromos([id], nowWib().date)).map(publicPromo),
   });
 }));
 
@@ -139,7 +159,10 @@ r.get('/:id/availability', ah(async (req, res) => {
   const taken = {};
   for (const x of rows) (taken[x.court_id] ||= []).push(x.hour);
   const now = nowWib();
-  res.json({ date, taken, past_until: date === now.date ? now.hour : date < now.date ? 24 : -1 });
+  // Jam yang kena promo otomatis pada tanggal ini (untuk tanda harga coret di jadwal).
+  const promos = (await autoPromos([id], now.date)).filter((p) => (!p.valid_from || date >= p.valid_from) && (!p.valid_until || date <= p.valid_until));
+  const promo_hours = [...new Set(promos.flatMap((p) => eligibleHours(p, date, Array.from({ length: 24 }, (_, h) => h))))].sort((a, b) => a - b);
+  res.json({ date, taken, past_until: date === now.date ? now.hour : date < now.date ? 24 : -1, promo_hours });
 }));
 
 export default r;

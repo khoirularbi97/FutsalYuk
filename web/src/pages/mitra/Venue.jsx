@@ -52,7 +52,7 @@ function Edit({ data, reload }) {
   const { venue: v, courts, photos, storage, facility_options: FAC = [] } = data;
   const toast = useToast();
   const [p, setP] = useState({
-    price_per_hour: v.price_per_hour, description: v.description || '', address: v.address || '', phone: v.phone || '',
+    name: v.name, area: v.area, price_per_hour: v.price_per_hour, description: v.description || '', address: v.address || '', phone: v.phone || '',
     open_hour: v.open_hour, close_hour: v.close_hour,
   });
   const [fac, setFac] = useState(v.facilities || []);
@@ -105,6 +105,8 @@ function Edit({ data, reload }) {
       <div className="cols">
         <form className="panel glass" onSubmit={(e) => { e.preventDefault(); save({ ...p, price_per_hour: Number(p.price_per_hour), open_hour: Number(p.open_hour), close_hour: Number(p.close_hour) }, 'Profil venue disimpan.'); }}>
           <h2 style={{ fontSize: 17 }}>Profil & harga</h2>
+          <label className="fld">Nama venue<input required minLength={3} maxLength={80} value={p.name} onChange={setF('name')} /></label>
+          <label className="fld">Daerah / kecamatan<input required minLength={2} maxLength={60} value={p.area} onChange={setF('area')} placeholder="Misal: Cikarang Utara" /></label>
           <label className="fld">Deskripsi singkat<textarea value={p.description} onChange={setF('description')} maxLength={1000} rows={3} style={{ ...inputStyle, height: 'auto', padding: 10, font: 'inherit', fontSize: 15 }} placeholder="Ceritakan keunggulan venue-mu" /></label>
           <label className="fld">Alamat<input value={p.address} onChange={setF('address')} placeholder="Jl. …, Cikarang" /></label>
           <label className="fld">Nomor telepon/WhatsApp<input value={p.phone} onChange={setF('phone')} inputMode="tel" /></label>
@@ -113,7 +115,7 @@ function Edit({ data, reload }) {
             <label className="fld" style={{ flex: 1 }}>Jam tutup<select value={p.close_hour} onChange={setF('close_hour')}>{hours.slice(1).map((h) => <option key={h} value={h}>{h}.00</option>)}</select></label>
           </div>
           <label className="fld">Harga per jam (Rp)<input type="number" min="10000" step="5000" inputMode="numeric" value={p.price_per_hour} onChange={setF('price_per_hour')} /></label>
-          <span className="note">Harga baru berlaku untuk booking berikutnya.</span>
+          <span className="note">Harga baru berlaku untuk booking berikutnya. Perubahan nama atau daerah diberitahukan ke admin FutsalYuk.</span>
           <button className="btn pri" style={{ alignSelf: 'flex-start' }}>Simpan profil</button>
         </form>
 

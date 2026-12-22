@@ -91,6 +91,23 @@ Ikon lonceng ada di beranda & halaman Booking pemain, serta di sidebar dasbor mi
 
 Catatan: push butuh HTTPS. Di iPhone/iPad push hanya jalan setelah FutsalYuk dipasang ke Layar Utama (iOS 16.4+). Build native Android/iOS/desktop memakai lonceng di dalam aplikasi (push native butuh Firebase/APNs, bisa ditambahkan nanti). Tanpa kunci VAPID, lonceng tetap berfungsi. Pengingat main, ajakan ulasan, dan pengingat tutup kas dikirim oleh cron `/jobs/reminder` dan tidak akan terkirim dua kali.
 
+### Promo
+
+Semua potongan dihitung di server; pemain melihat harga coret dan total hemat sebelum bayar.
+
+- **Promo venue** (menu mitra *Promo*, ditanggung pemilik lapangan) dan **promo platform** (menu admin *Promo platform*, ditanggung FutsalYuk dari biaya layanan; mitra tetap menerima harga penuh).
+- Jenis: **otomatis** (misal jam sepi 20% Sen–Jum 08.00–15.00, langsung terpasang) atau **kode voucher** (misal `GARUDA2JAM`).
+- Syarat yang bisa diatur: diskon persen (maks. 90%, bisa diberi batas rupiah) atau nominal, hari, jam main, periode tanggal, minimal durasi, kuota total, batas per pemain, khusus booking pertama.
+- Aturan: hanya booking lewat aplikasi (tidak untuk walk-in); satu booking satu promo, kode menggantikan promo otomatis; potongan jam tertentu hanya untuk jam yang masuk rentang promo; DP 50% dan refund dihitung dari harga setelah diskon; kuota kembali kalau booking batal/kedaluwarsa.
+- Pemain: label 🏷️ di daftar venue, info promo di detail venue, tanda % di jam promo, kolom "Punya kode promo?", rincian harga normal/promo di halaman bayar.
+- Laporan: jumlah pemakaian dan total potongan per promo; statistik mitra (potongan yang diberikan) dan admin (subsidi promo platform, pendapatan bersih).
+- Data contoh dari `npm run seed`: jam sepi Lapangan Garuda (otomatis), `GARUDA2JAM` (min. 2 jam), `MAINPERTAMA` (platform, booking pertama).
+
+### Profil akun & edit venue
+
+- Menu **Profil** untuk semua peran (pemain: ketuk inisial di beranda; mitra/admin: menu *Profil akun*): ubah nama, email, nomor WhatsApp, dan kata sandi (wajib kata sandi lama).
+- Mitra bisa mengubah **nama venue dan daerah** di *Venue & lapangan*; admin otomatis mendapat notifikasi.
+
 ### Tombol Back: tekan 2x untuk keluar
 
 Di aplikasi Android (APK hasil workflow) dan PWA yang dipasang ke layar utama:
@@ -310,6 +327,10 @@ Build lokal (opsional): `cd web && npm run cap:android`, lalu buka folder `web/a
 | POST | `/mitra/scan` (cek tiket), `/mitra/bookings/:id/checkin` (`{ settle: true, payment }` untuk terima sisa bayar) | mitra |
 | DELETE | `/mitra/bookings/:id/checkin` (batalkan check-in, hari yang sama) | mitra |
 | GET | `/mitra/cash?date=` (rekap kas) | mitra |
+| GET/POST/PATCH/DELETE | `/mitra/promos` | mitra |
+| GET/POST/PATCH | `/admin/promos` | admin |
+| POST | `/bookings/quote` (harga + promo sebelum booking; `code` opsional) | pemain |
+| PATCH | `/auth/me` (profil), POST `/auth/password` | semua peran |
 | POST/DELETE | `/mitra/cash/close` (tutup / buka kembali kas) | mitra |
 | GET/POST/PUT | `/admin/stats`, `/admin/venues/:id/(approve\|reject\|request-docs)`, `/admin/settings`, `/admin/disputes` | admin |
 | POST | `/webhooks/payment` | penyedia pembayaran (HMAC) |

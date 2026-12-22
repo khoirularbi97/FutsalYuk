@@ -1,5 +1,6 @@
 import { query } from '../db.js';
 import { HttpError, bookingCode, nowWib, startsAt } from './util.js';
+import { pickPromo } from './promos.js';
 
 export const HOLD_MINUTES = 10;
 export const MAX_DAYS_AHEAD = 30;
@@ -27,7 +28,7 @@ export const dueNow = (b) => (b.pay_type === 'dp' ? Math.round(b.total / 2) : b.
  * Buat booking (satu atau beberapa jam berurutan) di dalam transaksi `client`.
  * Indeks unik pada booking_slots menolak jam yang sudah terisi.
  */
-export async function createBooking(client, { courtId, date, startHour, duration, payType, userId, name, source }) {
+export async function createBooking(client, { courtId, date, startHour, duration, payType, userId, name, source, code }) {
   const { rows: cr } = await client.query(
     `SELECT c.id, c.venue_id, v.price_per_hour, v.open_hour, v.close_hour, v.status
        FROM courts c JOIN venues v ON v.id = c.venue_id
@@ -47,14 +48,19 @@ export async function createBooking(client, { courtId, date, startHour, duration
   if (date === now.date && startHour <= now.hour) throw new HttpError(400, 'Jam mulai sudah lewat');
 
   const rate = court.price_per_hour;
-  const total = rate * duration;
+  const baseTotal = rate * duration;
   const isApp = source === 'app';
   const fee = isApp ? await getServiceFee(client) : 0;
+  // Promo hanya untuk booking lewat aplikasi. Baris promo dikunci supaya kuota tidak terlampaui.
+  const promo = isApp ? await pickPromo(client, { date, startHour, duration, rate, venueId: court.venue_id }, { code, userId, lock: true }) : null;
+  const discount = promo?.discount || 0;
+  const total = baseTotal - discount;
 
   const { rows } = await client.query(
     `INSERT INTO bookings (code, user_id, customer_name, venue_id, court_id, play_date, start_hour, duration,
-                           rate, total, pay_type, paid_amount, service_fee, source, status, hold_expires_at, paid_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+                           rate, total, pay_type, paid_amount, service_fee, source, status, hold_expires_at, paid_at,
+                           base_total, discount, promo_id, promo_funded_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
      RETURNING *`,
     [
       bookingCode(date), userId ?? null, name, court.venue_id, courtId, date, startHour, duration,
@@ -62,6 +68,7 @@ export async function createBooking(client, { courtId, date, startHour, duration
       isApp ? 'hold' : 'aktif',
       isApp ? new Date(Date.now() + HOLD_MINUTES * 60_000) : null,
       isApp ? null : new Date(),
+      baseTotal, discount, promo?.promo.id ?? null, promo?.promo.funded_by ?? null,
     ],
   );
   const b = rows[0];
@@ -80,6 +87,21 @@ export async function createBooking(client, { courtId, date, startHour, duration
     throw err;
   }
   return b;
+}
+
+/** Perkiraan harga sebelum booking (untuk layar pemain): harga normal, potongan promo, yang dibayar. */
+export async function quote(db, { courtId, date, startHour, duration, userId, code }) {
+  const { rows } = await db.query(
+    `SELECT c.venue_id, v.price_per_hour, v.status FROM courts c JOIN venues v ON v.id = c.venue_id WHERE c.id = $1 AND c.active`, [courtId]);
+  const c = rows[0];
+  if (!c || c.status !== 'aktif') throw new HttpError(404, 'Lapangan tidak ditemukan');
+  const rate = c.price_per_hour;
+  const promo = await pickPromo(db, { date, startHour, duration, rate, venueId: c.venue_id }, { code, userId });
+  const fee = await getServiceFee(db);
+  const base = rate * duration;
+  const discount = promo?.discount || 0;
+  const total = base - discount;
+  return { rate, base_total: base, discount, total, service_fee: fee, promo: promo?.promo || null, due: { dp: Math.round(total / 2) + fee, lunas: total + fee } };
 }
 
 /** Kebijakan refund: >= 24 jam sebelum main = penuh, selain itu 50%. */
