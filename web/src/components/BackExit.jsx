@@ -15,7 +15,7 @@ const WINDOW_MS = 2000;
 const ROOTS = ['/login', '/app', '/mitra', '/admin'];
 
 function closeOverlay() {
-  const pop = document.querySelector('.npop-wrap');
+  const pop = document.querySelector('.npop-wrap') || document.querySelector('.sheet-wrap');
   if (pop) { pop.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; }
   if (document.querySelector('.modal')) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; }
   return false;

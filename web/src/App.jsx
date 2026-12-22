@@ -6,7 +6,7 @@ import PlayerHome from './pages/pemain/Home.jsx';
 import VenuePage from './pages/pemain/Venue.jsx';
 import PayPage from './pages/pemain/Pay.jsx';
 import MyBookings from './pages/pemain/MyBookings.jsx';
-import { DashShell } from './components/DashShell.jsx';
+import { DashShell, NAV_ICON } from './components/DashShell.jsx';
 import MitraDashboard from './pages/mitra/Dashboard.jsx';
 import MitraSchedule from './pages/mitra/Schedule.jsx';
 import MitraBookings from './pages/mitra/Bookings.jsx';
@@ -28,8 +28,23 @@ function Guard({ role, children }) {
   return children;
 }
 
-const MITRA_NAV = [['/mitra', 'Dasbor'], ['/mitra/scan', 'Scan tiket'], ['/mitra/jadwal', 'Jadwal'], ['/mitra/booking', 'Booking'], ['/mitra/kas', 'Rekap kas'], ['/mitra/venue', 'Venue & lapangan'], ['/mitra/ulasan', 'Ulasan']];
-const ADMIN_NAV = [['/admin', 'Ringkasan'], ['/admin/verifikasi', 'Verifikasi mitra'], ['/admin/transaksi', 'Transaksi'], ['/admin/sengketa', 'Sengketa & refund'], ['/admin/ulasan', 'Moderasi ulasan'], ['/admin/pengaturan', 'Pengaturan']];
+const MITRA_NAV = [
+  { to: '/mitra', label: 'Dasbor', icon: NAV_ICON.dash, main: true },
+  { to: '/mitra/jadwal', label: 'Jadwal', icon: NAV_ICON.cal, main: true },
+  { to: '/mitra/scan', label: 'Scan tiket', short: 'Scan', icon: NAV_ICON.scan, main: true },
+  { to: '/mitra/booking', label: 'Booking', icon: NAV_ICON.list, main: true },
+  { to: '/mitra/kas', label: 'Rekap kas', short: 'Kas', icon: NAV_ICON.cash },
+  { to: '/mitra/venue', label: 'Venue & lapangan', short: 'Venue', icon: NAV_ICON.venue },
+  { to: '/mitra/ulasan', label: 'Ulasan', icon: NAV_ICON.star },
+];
+const ADMIN_NAV = [
+  { to: '/admin', label: 'Ringkasan', icon: NAV_ICON.dash, main: true },
+  { to: '/admin/verifikasi', label: 'Verifikasi mitra', short: 'Verifikasi', icon: NAV_ICON.check, main: true },
+  { to: '/admin/transaksi', label: 'Transaksi', icon: NAV_ICON.money, main: true },
+  { to: '/admin/sengketa', label: 'Sengketa & refund', short: 'Sengketa', icon: NAV_ICON.alert, main: true },
+  { to: '/admin/ulasan', label: 'Moderasi ulasan', short: 'Ulasan', icon: NAV_ICON.star },
+  { to: '/admin/pengaturan', label: 'Pengaturan', icon: NAV_ICON.gear },
+];
 
 export default function App() {
   const { user } = useAuth();
