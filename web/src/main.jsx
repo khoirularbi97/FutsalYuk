@@ -5,6 +5,7 @@ import App from './App.jsx';
 import { AuthProvider } from './auth.jsx';
 import { OfflineBanner, ToastProvider } from './components/ui.jsx';
 import { PhoneFrame } from './components/ViewMode.jsx';
+import { BackExit } from './components/BackExit.jsx';
 import { applyViewport, getMode, inFrame, NARROW } from './lib/viewmode.js';
 import './styles.css';
 
@@ -23,6 +24,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         <ToastProvider>
           <div className="bg" />
           <OfflineBanner />
+          <BackExit />
           <App />
         </ToastProvider>
       </AuthProvider>

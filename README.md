@@ -91,6 +91,16 @@ Ikon lonceng ada di beranda & halaman Booking pemain, serta di sidebar dasbor mi
 
 Catatan: push butuh HTTPS. Di iPhone/iPad push hanya jalan setelah FutsalYuk dipasang ke Layar Utama (iOS 16.4+). Build native Android/iOS/desktop memakai lonceng di dalam aplikasi (push native butuh Firebase/APNs, bisa ditambahkan nanti). Tanpa kunci VAPID, lonceng tetap berfungsi. Pengingat main, ajakan ulasan, dan pengingat tutup kas dikirim oleh cron `/jobs/reminder` dan tidak akan terkirim dua kali.
 
+### Tombol Back: tekan 2x untuk keluar
+
+Di aplikasi Android (APK hasil workflow) dan PWA yang dipasang ke layar utama:
+
+- pop-up atau panel notifikasi terbuka → Back menutupnya dulu
+- halaman dalam (detail venue, pembayaran, dll.) → kembali ke halaman sebelumnya
+- halaman utama (Beranda pemain, Dasbor mitra/admin, Login) → muncul pesan "Tekan sekali lagi untuk keluar"; Back kedua dalam 2 detik menutup aplikasi
+
+Di tab browser biasa, tombol Back tetap seperti biasa.
+
 ### Mode tampilan HP / desktop
 
 Tombol **HP / Desktop** ada di halaman login, beranda pemain, dan sidebar dasbor mitra/admin. Pilihan disimpan per perangkat (`localStorage` `fy_view`).
