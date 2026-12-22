@@ -4,9 +4,19 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App.jsx';
 import { AuthProvider } from './auth.jsx';
 import { OfflineBanner, ToastProvider } from './components/ui.jsx';
+import { PhoneFrame } from './components/ViewMode.jsx';
+import { applyViewport, getMode, inFrame, NARROW } from './lib/viewmode.js';
 import './styles.css';
 
+applyViewport();
+if (inFrame()) document.documentElement.dataset.frame = 'phone';
+// Laptop + Mode HP: tampilkan aplikasi di dalam bingkai ponsel.
+const showFrame = !inFrame() && getMode() === 'mobile' && (window.screen?.width || window.innerWidth) >= NARROW;
+
 ReactDOM.createRoot(document.getElementById('root')).render(
+  showFrame ? (
+    <React.StrictMode><div className="bg" /><PhoneFrame /></React.StrictMode>
+  ) : (
   <React.StrictMode>
     <BrowserRouter>
       <AuthProvider>
@@ -17,5 +27,6 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         </ToastProvider>
       </AuthProvider>
     </BrowserRouter>
-  </React.StrictMode>,
+  </React.StrictMode>
+  ),
 );

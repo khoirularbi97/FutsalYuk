@@ -4,6 +4,7 @@ import { useAuth } from '../../auth.jsx';
 import { api } from '../../lib/api.js';
 import { rp } from '../../lib/format.js';
 import { Icon, InstallButton, Loadable, Logo, Stars, useLoad, useToast } from '../../components/ui.jsx';
+import { ViewModeSwitch } from '../../components/ViewMode.jsx';
 
 const SORTS = [['', 'Terdekat'], ['rating', 'Rating tertinggi'], ['murah', 'Termurah']];
 const LOC_KEY = 'fy_loc';
@@ -55,6 +56,7 @@ export default function PlayerHome() {
           {SORTS.map(([k, l]) => <button key={l} aria-pressed={sort === k} onClick={() => setSort(k)}>{l}</button>)}
           <InstallButton />
         </div>
+        <ViewModeSwitch />
       </div>
       <div className="pbody">
         <div className="row"><h2 style={{ fontSize: 17 }}>Lapangan di sekitarmu</h2></div>

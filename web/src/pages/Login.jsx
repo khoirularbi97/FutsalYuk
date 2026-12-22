@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useAuth } from '../auth.jsx';
 import { api } from '../lib/api.js';
 import { InstallButton, Logo, useToast } from '../components/ui.jsx';
+import { ViewModeSwitch } from '../components/ViewMode.jsx';
 
 const DEMO = import.meta.env.VITE_DEMO !== 'false';
 const DEMO_ACCOUNTS = [['Pemain', 'arbi@futsalyuk.id'], ['Mitra', 'mitra@futsalyuk.id'], ['Admin', 'admin@futsalyuk.id']];
@@ -72,7 +73,7 @@ export default function Login() {
             </div>
           )}
           <div className="lswap">Belum punya akun? <button type="button" onClick={() => { setMode('up'); setErr(''); }}>Daftar</button></div>
-          <div style={{ display: 'flex', justifyContent: 'center' }}><InstallButton /></div>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><InstallButton /><ViewModeSwitch compact /></div>
         </form>
 
         <div className="lpanel">

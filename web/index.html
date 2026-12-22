@@ -3,6 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <script>
+      // Mode desktop di HP: pasang viewport selebar 1280px sebelum halaman digambar.
+      try {
+        var w = screen.width || 390;
+        if (window.self === window.top && localStorage.getItem('fy_view') === 'desktop' && w < 760)
+          document.querySelector('meta[name=viewport]').setAttribute('content', 'width=1280, initial-scale=' + (w / 1280).toFixed(3) + ', viewport-fit=cover');
+      } catch (e) {}
+    </script>
     <meta name="theme-color" content="#1E4FD8" />
     <meta name="description" content="Cari lapangan futsal, pilih jam, dan bayar dari HP." />
     <meta name="apple-mobile-web-app-capable" content="yes" />

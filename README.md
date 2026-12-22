@@ -47,6 +47,15 @@ cron-job.org ──► /health (jaga Render tetap bangun), /jobs/cleanup, /jobs/
 - Webhook pembayaran diverifikasi tanda tangannya (HMAC) dan idempoten lewat `payments.provider_ref`, jadi webhook yang terkirim dua kali tidak diproses dua kali.
 - Pembayaran yang masuk setelah waktu tahan habis: kalau slotnya masih kosong, booking diaktifkan lagi. Kalau slot sudah diambil orang lain, booking ditandai untuk refund.
 
+
+### Mode tampilan HP / desktop
+
+Tombol **HP / Desktop** ada di halaman login, beranda pemain, dan sidebar dasbor mitra/admin. Pilihan disimpan per perangkat (`localStorage` `fy_view`).
+
+- **Mode desktop di HP**: halaman digambar selebar 1280px lalu diperkecil agar muat, seperti "Situs desktop" di Chrome. Bisa di-zoom.
+- **Mode HP di laptop**: aplikasi dibuka di dalam bingkai ponsel 390 × 844, jadi tampilan HP bisa dicek tanpa DevTools. Tombol "Kembali ke mode desktop" ada di atas bingkai.
+- Menekan mode yang sama dengan layar aslinya mengembalikan ke otomatis.
+
 ## Struktur folder
 
 ```

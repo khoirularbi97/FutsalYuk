@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { Logo, Word } from './ui.jsx';
+import { ViewModeSwitch } from './ViewMode.jsx';
 
 export function DashShell({ nav, subtitle }) {
   const { user, logout } = useAuth();
@@ -14,7 +15,8 @@ export function DashShell({ nav, subtitle }) {
         <nav aria-label="Menu">
           {nav.map(([to, label]) => <NavLink key={to} to={to} end>{label}</NavLink>)}
         </nav>
-        <button className="btn sm out" onClick={logout}>Keluar</button>
+        <div className="out viewsw"><ViewModeSwitch compact /></div>
+        <button className="btn sm" onClick={logout}>Keluar</button>
       </aside>
       <main className="main"><Outlet /></main>
     </div>
