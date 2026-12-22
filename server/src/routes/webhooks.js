@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { events } from '../lib/notify.js';
 import { query, tx } from '../db.js';
 import { dueNow, markPaid } from '../lib/bookings.js';
 import { ah } from '../lib/util.js';
@@ -42,6 +43,8 @@ r.post('/payment', ah(async (req, res) => {
   }
 
   const out = await tx((c) => markPaid(c, { bookingId: b.id, provider: p.name, providerRef: evt.providerRef, amount: evt.amount, raw: evt.raw }));
+  const fire = out.status === 'paid' ? events.paid(b.id) : out.status === 'late' ? events.latePayment(b.id) : null;
+  fire?.catch((e) => console.error('[notify]', e.message));
   res.json({ ok: true, status: out.status });
 }));
 

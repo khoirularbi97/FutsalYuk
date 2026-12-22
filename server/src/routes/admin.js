@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { events } from '../lib/notify.js';
 import { query } from '../db.js';
 import { auth } from '../lib/auth.js';
 import { HttpError, ah, int } from '../lib/util.js';
@@ -47,6 +48,7 @@ r.post('/venues/:id/:action', ah(async (req, res) => {
     [int(req.params.id, 'id'), a[0], req.body?.note || null],
   );
   if (!rows[0]) throw new HttpError(404, 'Venue tidak ditemukan');
+  events.venueStatus(rows[0], a[1]).catch((e) => console.error('[notify]', e.message));
   res.json({ venue: rows[0] });
 }));
 

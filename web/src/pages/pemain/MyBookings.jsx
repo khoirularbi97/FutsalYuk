@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import QRCode from 'qrcode';
+import { NotificationBell } from '../../components/Notifications.jsx';
 import { api } from '../../lib/api.js';
 import { courtLabel, dLabel, rp, timeRange, todayWib } from '../../lib/format.js';
 import { Loadable, Modal, StarInput, Stars, StatusChip, useLoad, useToast } from '../../components/ui.jsx';
@@ -24,7 +25,7 @@ export default function MyBookings() {
 
   return (
     <>
-      <div className="ptop"><h1 style={{ fontSize: 22, fontWeight: 800 }}>Booking saya</h1></div>
+      <div className="ptop"><div className="row"><h1 style={{ fontSize: 22, fontWeight: 800 }}>Booking saya</h1><NotificationBell /></div></div>
       <div className="pbody">
         <Loadable state={state}>{(d) => {
           const up = d.bookings.filter((b) => b.status === 'aktif' && !b.ended && b.play_date >= today).reverse();

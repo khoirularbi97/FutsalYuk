@@ -8,6 +8,9 @@ import { FACILITIES } from '../lib/facilities.js';
 import { mapsLinks } from './venues.js';
 import { METHODS, assertOpen, onsiteByMethod, readPayment, recordPayment } from '../lib/cash.js';
 import { BOOKING_SELECT } from './bookings.js';
+import { events } from '../lib/notify.js';
+
+const later = (pr) => pr.catch((e) => console.error('[notify]', e.message));
 
 const r = Router();
 r.use(auth('mitra'));
@@ -52,6 +55,7 @@ r.post('/venue', ah(async (req, res) => {
     for (const [i, n] of courts.slice(0, 10).entries()) await c.query(`INSERT INTO courts (venue_id, name, sort_order) VALUES ($1,$2,$3)`, [rows[0].id, String(n).slice(0, 30), i + 1]);
     return rows[0];
   });
+  later(events.venueRegistered(v));
   res.status(201).json({ venue: v });
 }));
 
@@ -149,6 +153,7 @@ r.post('/reviews/:id/reply', ah(async (req, res) => {
     [int(req.params.id, 'id'), v.id, reply],
   );
   if (!rows[0]) throw new HttpError(404, 'Ulasan tidak ditemukan');
+  later(events.reviewReplied(rows[0]));
   res.json({ review: rows[0] });
 }));
 
@@ -389,8 +394,9 @@ r.post('/bookings/:id/cancel', ah(async (req, res) => {
     }
     const viaApp = b.source === 'app' ? Math.max(0, b.paid_amount - cashBack) : 0;
     await cancelBooking(c, b, viaApp + cashBack);
-    return { refund_app: viaApp, refund_cashier: onsite.map((x) => ({ method: x.method, amount: x.net })) };
+    return { id: b.id, refund_app: viaApp, refund_cashier: onsite.map((x) => ({ method: x.method, amount: x.net })) };
   });
+  later(events.cancelledByVenue(out.id, out.refund_app));
   res.json({ ok: true, ...out });
 }));
 

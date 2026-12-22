@@ -9,7 +9,7 @@ export default defineConfig({
       // Build aplikasi native (Capacitor/Electron) tidak butuh service worker.
       disable: process.env.NATIVE_BUILD === 'true',
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.png', 'apple-touch-icon.png', 'ball.png', 'court.jpg'],
+      includeAssets: ['favicon.png', 'apple-touch-icon.png', 'ball.png', 'court.jpg', 'icons/badge-72.png'],
       manifest: {
         name: 'FutsalYuk — Booking Lapangan Futsal',
         short_name: 'FutsalYuk',
@@ -31,6 +31,8 @@ export default defineConfig({
       workbox: {
         // Tampilan aplikasi tersedia offline; data API selalu diambil langsung (jadwal harus terbaru).
         navigateFallback: '/index.html',
+        // Penerima Web Push (lihat public/push-sw.js)
+        importScripts: ['push-sw.js'],
         globPatterns: ['**/*.{js,css,html,png,jpg,svg,woff2}'],
         runtimeCaching: [
           {

@@ -73,6 +73,24 @@ Setiap uang yang diterima di lokasi dicatat sebagai transaksi: **cara bayar** (T
 - **Tutup kas**: isi modal awal laci dan uang tunai yang dihitung. Sistem menunjukkan selisih; kalau ada selisih wajib diberi catatan. Setelah ditutup, transaksi tanggal itu terkunci (bisa dibuka kembali bila ada pembayaran susulan).
 - Nama **Kasir jaga** diisi sekali di perangkat kasir (Scan tiket / Rekap kas) dan ikut tersimpan di setiap transaksi.
 
+### Notifikasi (lonceng di aplikasi + push)
+
+Ikon lonceng ada di beranda & halaman Booking pemain, serta di sidebar dasbor mitra/admin. Angka merah = belum dibaca (juga tampil di judul tab dan ikon aplikasi PWA). Klik notifikasi langsung membuka halaman terkait.
+
+| Penerima | Kapan |
+|---|---|
+| Pemain | Pembayaran berhasil (tiket siap), pengingat ±2 jam sebelum main (plus sisa bayar di kasir), booking dibatalkan venue (dengan refund), pembayaran terlambat & slot terisi, ajakan ulasan setelah main, balasan venue atas ulasannya |
+| Mitra | Booking baru lewat aplikasi, pemain membatalkan, ulasan baru, status verifikasi venue, pengingat tutup kas (mulai jam 22 bila kas belum ditutup) |
+| Admin | Mitra baru menunggu verifikasi, refund yang perlu diproses |
+
+**Push di HP/laptop (walau aplikasi tertutup)** memakai Web Push, gratis:
+
+1. Buat kunci sekali: `cd server && npm run vapid`.
+2. Salin `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, dan `VAPID_SUBJECT` (mailto:email kamu) ke Environment Render. Kunci privat jangan di-commit.
+3. Pengguna membuka lonceng → **Aktifkan** → izinkan notifikasi. Notifikasi uji langsung dikirim.
+
+Catatan: push butuh HTTPS. Di iPhone/iPad push hanya jalan setelah FutsalYuk dipasang ke Layar Utama (iOS 16.4+). Build native Android/iOS/desktop memakai lonceng di dalam aplikasi (push native butuh Firebase/APNs, bisa ditambahkan nanti). Tanpa kunci VAPID, lonceng tetap berfungsi. Pengingat main, ajakan ulasan, dan pengingat tutup kas dikirim oleh cron `/jobs/reminder` dan tidak akan terkirim dua kali.
+
 ### Mode tampilan HP / desktop
 
 Tombol **HP / Desktop** ada di halaman login, beranda pemain, dan sidebar dasbor mitra/admin. Pilihan disimpan per perangkat (`localStorage` `fy_view`).
@@ -171,7 +189,7 @@ Layanan web gratis Render tidur setelah 15 menit tanpa trafik dan butuh sekitar 
 | --- | --- | --- | --- | --- |
 | Jaga tetap bangun | `GET /health` | `*/10 6-23 * * *` | tiap 10 menit, 06.00–23.50 | – |
 | Lepas slot tak dibayar | `POST /jobs/cleanup` | `*/10 6-23 * * *` | tiap 10 menit, 06.00–23.50 | `x-cron-secret: <CRON_SECRET>` |
-| Pengingat main | `POST /jobs/reminder` | `*/15 6-22 * * *` | tiap 15 menit, 06.00–22.45 | `x-cron-secret: <CRON_SECRET>` |
+| Pengingat main, ajakan ulasan, pengingat tutup kas | `POST /jobs/reminder` | `*/15 6-22 * * *` | tiap 15 menit, 06.00–22.45 | `x-cron-secret: <CRON_SECRET>` |
 
 Catatan:
 - Server menyala sekitar 18 jam sehari (±565 jam/bulan dari kuota gratis 750 jam per workspace Render), jadi masih ada sisa untuk satu layanan lain.
@@ -285,6 +303,8 @@ Build lokal (opsional): `cd web && npm run cap:android`, lalu buka folder `web/a
 | POST/DELETE | `/mitra/cash/close` (tutup / buka kembali kas) | mitra |
 | GET/POST/PUT | `/admin/stats`, `/admin/venues/:id/(approve\|reject\|request-docs)`, `/admin/settings`, `/admin/disputes` | admin |
 | POST | `/webhooks/payment` | penyedia pembayaran (HMAC) |
+| GET/POST | `/notifications`, `/notifications/unread`, `/notifications/read` (`{ ids }` / `{ all: true }`) | semua peran |
+| GET/POST | `/notifications/push`, `/notifications/push/subscribe`, `/notifications/push/unsubscribe`, `/notifications/test` | semua peran |
 | POST | `/jobs/cleanup`, `/jobs/reminder` | cron (`x-cron-secret`) |
 
 ## Keamanan

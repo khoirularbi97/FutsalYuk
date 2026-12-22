@@ -7,7 +7,9 @@ import { HttpError, ah, nowWib } from '../lib/util.js';
 /**
  * Dipanggil cron-job.org (atau GitHub Actions) dengan header x-cron-secret.
  *  - POST /jobs/cleanup  : lepas slot yang tidak dibayar (tiap 5–10 menit)
- *  - POST /jobs/reminder : kirim pengingat 2 jam sebelum main (tiap 15 menit)
+ *  - POST /jobs/reminder : pengingat main ±2 jam sebelumnya, ajakan ulasan setelah main,
+ *                          dan pengingat tutup kas untuk mitra (tiap 10–15 menit)
+ * Semua notifikasi memakai kunci dedupe, jadi aman dipanggil berulang.
  */
 const r = Router();
 
@@ -24,19 +26,51 @@ r.post('/cleanup', ah(async (_req, res) => {
 
 r.post('/reminder', ah(async (_req, res) => {
   const { date, hour } = nowWib();
-  const { rows } = await query(
+  const yesterday = new Date(Date.parse(date) - 86400_000).toISOString().slice(0, 10);
+
+  // 1) Pengingat main: booking aktif yang mulai dalam 1–2 jam ke depan.
+  const due = await query(
     `UPDATE bookings b SET reminded_at = now()
-       FROM users u, venues v
-      WHERE u.id = b.user_id AND v.id = b.venue_id
+       FROM venues v, courts c
+      WHERE v.id = b.venue_id AND c.id = b.court_id AND b.user_id IS NOT NULL
         AND b.status = 'aktif' AND b.reminded_at IS NULL
         AND b.play_date = $1 AND b.start_hour BETWEEN $2 AND $3
-      RETURNING b.code, b.start_hour, b.duration, u.phone, u.name, v.name AS venue_name`,
-    [date, hour + 1, hour + 2],
-  );
-  for (const b of rows) {
-    await notify({ to: b.phone, message: `Halo ${b.name}, main di ${b.venue_name} jam ${b.start_hour}.00 hari ini. Kode ${b.code}.` });
+      RETURNING b.id, b.user_id, b.code, b.start_hour, b.duration, b.total, b.paid_amount, v.name AS venue_name, c.name AS court_name`,
+    [date, hour + 1, hour + 2]);
+  for (const b of due.rows) {
+    const sisa = b.total - b.paid_amount;
+    await notify(b.user_id, {
+      kind: 'reminder', key: `remind:${b.id}`, url: '/app/booking',
+      title: `Main jam ${b.start_hour}.00 hari ini`,
+      body: `${b.venue_name} · ${b.court_name}. Datang 10 menit lebih awal dan tunjukkan QR tiket.${sisa > 0 ? ` Sisa bayar di kasir Rp${sisa.toLocaleString('id-ID')}.` : ''}`,
+    });
   }
-  res.json({ ok: true, reminded: rows.length });
+
+  // 2) Ajakan ulasan: sudah selesai main (hari ini/kemarin), belum diulas.
+  const ended = await query(
+    `SELECT b.id, b.user_id, b.venue_id, v.name AS venue_name FROM bookings b JOIN venues v ON v.id = b.venue_id
+      WHERE b.status = 'aktif' AND b.user_id IS NOT NULL
+        AND ((b.play_date = $1 AND b.start_hour + b.duration <= $3) OR b.play_date = $2)
+        AND NOT EXISTS (SELECT 1 FROM reviews rv WHERE rv.booking_id = b.id)
+      LIMIT 200`, [date, yesterday, hour]);
+  let asked = 0;
+  for (const b of ended.rows) {
+    asked += (await notify(b.user_id, { kind: 'review_ask', key: `review:${b.id}`, url: '/app/booking', title: `Gimana mainnya di ${b.venue_name}?`, body: 'Beri rating dan ulasan singkat, bantu pemain lain memilih lapangan.' })).length;
+  }
+
+  // 3) Pengingat tutup kas: mulai jam 22, venue yang punya transaksi kasir hari ini tapi belum tutup kas.
+  let cash = 0;
+  if (hour >= 22) {
+    const open = await query(
+      `SELECT v.id, v.owner_id, v.name, sum(p.amount)::int AS total FROM cash_payments p JOIN venues v ON v.id = p.venue_id
+        WHERE p.biz_date = $1 AND NOT EXISTS (SELECT 1 FROM cash_closings k WHERE k.venue_id = v.id AND k.biz_date = $1)
+        GROUP BY v.id`, [date]);
+    for (const v of open.rows) {
+      cash += (await notify(v.owner_id, { kind: 'cash_close', key: `cash:${v.id}:${date}`, url: '/mitra/kas', title: 'Jangan lupa tutup kas hari ini', body: `${v.name}: Rp${v.total.toLocaleString('id-ID')} diterima di kasir. Hitung uang di laci lalu tutup kas.` })).length;
+    }
+  }
+
+  res.json({ ok: true, reminded: due.rows.length, review_asked: asked, cash_close: cash });
 }));
 
 export default r;

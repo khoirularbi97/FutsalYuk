@@ -10,6 +10,7 @@ import jobs from './routes/jobs.js';
 import mitra from './routes/mitra.js';
 import venues from './routes/venues.js';
 import webhooks from './routes/webhooks.js';
+import notifications from './routes/notifications.js';
 
 if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
   console.error('JWT_SECRET wajib diisi di production.');
@@ -48,6 +49,7 @@ app.use('/bookings', bookings);
 app.use('/mitra', mitra);
 app.use('/admin', admin);
 app.use('/webhooks', webhooks);
+app.use('/notifications', notifications);
 app.use('/jobs', jobs);
 
 app.use((_req, res) => res.status(404).json({ error: 'Tidak ditemukan' }));

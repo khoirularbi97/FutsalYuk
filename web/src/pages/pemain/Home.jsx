@@ -5,6 +5,7 @@ import { api } from '../../lib/api.js';
 import { rp } from '../../lib/format.js';
 import { Icon, InstallButton, Loadable, Logo, Stars, useLoad, useToast } from '../../components/ui.jsx';
 import { ViewModeSwitch } from '../../components/ViewMode.jsx';
+import { NotificationBell } from '../../components/Notifications.jsx';
 
 const SORTS = [['', 'Terdekat'], ['rating', 'Rating tertinggi'], ['murah', 'Termurah']];
 const LOC_KEY = 'fy_loc';
@@ -48,7 +49,10 @@ export default function PlayerHome() {
             <Logo />
             <div><div className="mute" style={{ fontSize: 13 }}>Halo, {user.name.split(' ')[0]}</div><h1 style={{ fontSize: 21, fontWeight: 800 }}>Mau main di mana?</h1></div>
           </div>
-          <div className="glass" style={{ width: 44, height: 44, borderRadius: 22, display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 14 }} aria-label={`Profil ${user.name}`}>{initials}</div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <NotificationBell />
+            <div className="glass" style={{ width: 44, height: 44, borderRadius: 22, display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 14 }} aria-label={`Profil ${user.name}`}>{initials}</div>
+          </div>
         </div>
         <label className="search glass"><span className="mute">{Icon.search}</span><input aria-label="Cari lapangan" placeholder="Cari lapangan atau daerah" value={q} onChange={(e) => setQ(e.target.value)} /></label>
         <div className="chips">

@@ -4,6 +4,9 @@ import { auth } from '../lib/auth.js';
 import { cancelBooking, createBooking, dueNow, expireHolds, markPaid, refundFor } from '../lib/bookings.js';
 import { HttpError, ah, int, isDate, nowWib, ticketPayload } from '../lib/util.js';
 import { provider } from '../payments/index.js';
+import { events } from '../lib/notify.js';
+
+const later = (pr) => pr.catch((e) => console.error('[notify]', e.message));
 
 const r = Router();
 
@@ -108,6 +111,7 @@ r.post('/:id/cancel', auth('pemain'), ah(async (req, res) => {
   if (onsite.rows[0].n > 0) throw new HttpError(400, 'Sebagian pembayaran dilakukan di kasir. Pembatalan dan pengembalian uang dilakukan oleh venue.');
   const refund = refundFor(b);
   await tx((c) => cancelBooking(c, b, refund.amount));
+  later(events.cancelledByPlayer(b.id));
   res.json({ ok: true, refund: refund.amount, full: refund.full });
 }));
 
@@ -123,6 +127,7 @@ r.post('/:id/review', auth('pemain'), ah(async (req, res) => {
        VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
       [b.venue_id, b.id, req.user.id, req.user.name, rating, comment],
     );
+    later(events.reviewNew(rows[0]));
     res.status(201).json({ review: rows[0] });
   } catch (err) {
     if (err.code === '23505') throw new HttpError(409, 'Booking ini sudah kamu ulas');
@@ -135,6 +140,8 @@ r.post('/:id/simulate-payment', auth('pemain'), ah(async (req, res) => {
   if ((process.env.PAYMENT_PROVIDER || 'mock') !== 'mock') throw new HttpError(404, 'Tidak tersedia');
   const b = await ownBooking(req);
   const out = await tx((c) => markPaid(c, { bookingId: b.id, provider: 'mock', providerRef: `MOCK-${b.code}`, amount: amountDue(b) }));
+  if (out.status === 'paid') later(events.paid(b.id));
+  if (out.status === 'late') later(events.latePayment(b.id));
   if (out.status === 'late') throw new HttpError(409, 'Waktu bayar habis dan slot sudah diambil orang lain. Dana akan dikembalikan.');
   res.json({ ok: true, status: out.status });
 }));
