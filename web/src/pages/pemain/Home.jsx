@@ -76,7 +76,7 @@ export default function PlayerHome() {
                 </span>
                 <span className="mute small">{v.area}{v.distance_km != null && ` · ${String(v.distance_km).replace('.', ',')} km`} · {v.courts} lapangan</span>
                 <div className="row" style={{ marginTop: 2 }}>
-                  <b>{rp(v.price_per_hour)}<span className="mute" style={{ fontSize: 11, fontWeight: 500 }}>/jam</span></b>
+                  <b>{v.price_from && v.price_from !== v.price_to && <span className="mute" style={{ fontSize: 11, fontWeight: 500 }}>mulai </span>}{rp(v.price_from ?? v.price_per_hour)}<span className="mute" style={{ fontSize: 11, fontWeight: 500 }}>/jam</span></b>
                   <span className="chip c-lime">{v.free_today} jam kosong</span>
                 </div>
               </div>

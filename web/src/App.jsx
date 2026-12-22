@@ -15,6 +15,7 @@ import MitraReviews from './pages/mitra/Reviews.jsx';
 import MitraScan from './pages/mitra/Scan.jsx';
 import MitraCash from './pages/mitra/Cash.jsx';
 import Promos from './pages/Promos.jsx';
+import MitraPricing from './pages/mitra/Pricing.jsx';
 import Profile from './pages/Profile.jsx';
 import AdminReviews from './pages/admin/Reviews.jsx';
 import AdminOverview from './pages/admin/Overview.jsx';
@@ -37,6 +38,7 @@ const MITRA_NAV = [
   { to: '/mitra/booking', label: 'Booking', icon: NAV_ICON.list, main: true },
   { to: '/mitra/kas', label: 'Rekap kas', short: 'Kas', icon: NAV_ICON.cash },
   { to: '/mitra/venue', label: 'Venue & lapangan', short: 'Venue', icon: NAV_ICON.venue },
+  { to: '/mitra/tarif', label: 'Tarif sewa', short: 'Tarif', icon: NAV_ICON.money },
   { to: '/mitra/promo', label: 'Promo', icon: NAV_ICON.tag },
   { to: '/mitra/ulasan', label: 'Ulasan', icon: NAV_ICON.star },
   { to: '/mitra/profil', label: 'Profil akun', short: 'Profil', icon: NAV_ICON.user },
@@ -76,6 +78,7 @@ export default function App() {
         <Route path="venue" element={<MitraVenue />} />
         <Route path="ulasan" element={<MitraReviews />} />
         <Route path="promo" element={<Promos base="/mitra/promos" />} />
+        <Route path="tarif" element={<MitraPricing />} />
         <Route path="profil" element={<Profile />} />
       </Route>
 

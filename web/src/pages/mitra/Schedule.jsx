@@ -40,7 +40,7 @@ export function ScheduleGrid({ onChange }) {
               out.push(<button key={h} className={`c ${cls}`} style={{ gridColumn: `span ${span}` }} onClick={() => setDetail(b)}>{b.checked_in_at && <span aria-label="sudah check-in">✓ </span>}{b.customer_name}{span > 1 && <><br /><span style={{ fontWeight: 500 }}>{timeRange(b)}</span></>}{b.status === 'hold' && <><br /><span style={{ fontWeight: 500 }}>menunggu bayar</span></>}</button>);
               h += span - 1;
             } else {
-              out.push(<button key={h} className="c" disabled={past(h)} aria-label={`Lapangan ${c.name} jam ${h}.00 kosong, tambah walk-in`} onClick={() => setWalk({ court: c, hour: h, date: d.date, hours, price: d.price_per_hour })}>{!past(h) && <span className="mute" style={{ fontWeight: 600 }}>+ walk-in</span>}</button>);
+              out.push(<button key={h} className="c" disabled={past(h)} aria-label={`Lapangan ${c.name} jam ${h}.00 kosong, tambah walk-in`} onClick={() => setWalk({ court: c, hour: h, date: d.date, hours, price: d.price_per_hour, prices: d.prices?.[c.id] })}>{!past(h) && <span className="mute" style={{ fontWeight: 600 }}>+ walk-in</span>}</button>);
             }
           }
           return out;
@@ -68,7 +68,8 @@ function WalkIn({ w, onClose, onDone }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const max = Math.min(6, w.hours[w.hours.length - 1] + 1 - w.hour);
-  const total = (w.court.price_per_hour || w.price || 0) * dur;
+  // Harga per jam dari server (tarif malam/akhir pekan ikut terhitung).
+  const total = Array.from({ length: dur }, (_, i) => w.prices?.[w.hour + i] ?? w.price ?? 0).reduce((a, x) => a + x, 0);
   async function save(e) {
     e.preventDefault();
     setBusy(true); setErr('');

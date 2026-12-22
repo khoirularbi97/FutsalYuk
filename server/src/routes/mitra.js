@@ -10,6 +10,7 @@ import { METHODS, assertOpen, onsiteByMethod, readPayment, recordPayment } from 
 import { BOOKING_SELECT } from './bookings.js';
 import { events } from '../lib/notify.js';
 import { listPromos, promoInput, savePromo } from '../lib/promos.js';
+import { basePrice, dayPrices, loadPricing, ruleInput, ruleLabel } from '../lib/pricing.js';
 
 const later = (pr) => pr.catch((e) => console.error('[notify]', e.message));
 
@@ -238,7 +239,11 @@ r.get('/schedule', ah(async (req, res) => {
     `${BOOKING_SELECT} WHERE b.venue_id = $1 AND b.play_date = $2 AND b.status IN ('hold','aktif') ORDER BY b.start_hour`,
     [v.id, date],
   );
-  res.json({ date, price_per_hour: v.price_per_hour, open_hour: v.open_hour, close_hour: v.close_hour, courts: courts.rows, bookings: rows, now: nowWib() });
+  const pricing = await loadPricing({ query }, v.id);
+  res.json({
+    date, price_per_hour: v.price_per_hour, open_hour: v.open_hour, close_hour: v.close_hour, courts: courts.rows, bookings: rows, now: nowWib(),
+    prices: dayPrices(pricing, courts.rows.map((c) => c.id), date),
+  });
 }));
 
 r.get('/bookings', ah(async (req, res) => {
@@ -404,6 +409,83 @@ r.post('/bookings/:id/cancel', ah(async (req, res) => {
   });
   later(events.cancelledByVenue(out.id, out.refund_app));
   res.json({ ok: true, ...out });
+}));
+
+/* ===== Tarif: harga dasar venue & per lapangan, aturan per hari/jam ===== */
+async function pricingView(v) {
+  const p = await loadPricing({ query }, v.id);
+  const { rows: courts } = await query(`SELECT id, name, price_per_hour FROM courts WHERE venue_id = $1 AND active ORDER BY sort_order, name`, [v.id]);
+  return {
+    price_per_hour: v.price_per_hour, open_hour: v.open_hour, close_hour: v.close_hour,
+    courts: courts.map((c) => ({ ...c, effective: basePrice(p, c.id) })),
+    rules: p.rules.map((r) => ({ ...r, label: ruleLabel(r), court_name: courts.find((c) => c.id === r.court_id)?.name || null })),
+  };
+}
+
+r.get('/pricing', ah(async (req, res) => {
+  res.json(await pricingView(await myVenue(req)));
+}));
+
+/** Harga dasar venue + harga dasar tiap lapangan (null = ikut harga venue). */
+r.put('/pricing/base', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const b = req.body || {};
+  const price = int(b.price_per_hour, 'Harga dasar', { min: 10000, max: 5_000_000 });
+  const list = Array.isArray(b.courts) ? b.courts : [];
+  await tx(async (c) => {
+    await c.query(`UPDATE venues SET price_per_hour = $2 WHERE id = $1`, [v.id, price]);
+    for (const x of list) {
+      const own = x.price_per_hour === null || x.price_per_hour === '' ? null : int(x.price_per_hour, 'Harga lapangan', { min: 10000, max: 5_000_000 });
+      await c.query(`UPDATE courts SET price_per_hour = $3 WHERE id = $1 AND venue_id = $2`, [int(x.id, 'Lapangan'), v.id, own === price ? null : own]);
+    }
+  });
+  res.json(await pricingView({ ...v, price_per_hour: price }));
+}));
+
+async function ruleContext(v) {
+  const { rows: courts } = await query(`SELECT id FROM courts WHERE venue_id = $1`, [v.id]);
+  const { rows: others } = await query(`SELECT * FROM price_rules WHERE venue_id = $1`, [v.id]);
+  return { courts, others };
+}
+
+r.post('/pricing/rules', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const { rows: n } = await query(`SELECT count(*)::int AS n FROM price_rules WHERE venue_id = $1`, [v.id]);
+  if (n[0].n >= 40) throw new HttpError(400, 'Maksimal 40 aturan tarif');
+  const r0 = ruleInput(req.body || {}, {}, await ruleContext(v));
+  await query(`INSERT INTO price_rules (venue_id, court_id, name, days, start_hour, end_hour, price) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+    [v.id, r0.court_id, r0.name, r0.days ?? null, r0.start_hour, r0.end_hour, r0.price]);
+  res.status(201).json(await pricingView(await myVenue(req)));
+}));
+
+r.patch('/pricing/rules/:id', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const { rows } = await query(`SELECT * FROM price_rules WHERE id = $1 AND venue_id = $2`, [int(req.params.id, 'id'), v.id]);
+  if (!rows[0]) throw new HttpError(404, 'Aturan tidak ditemukan');
+  const r0 = ruleInput(req.body || {}, rows[0], await ruleContext(v));
+  await query(`UPDATE price_rules SET court_id = $2, name = $3, days = $4, start_hour = $5, end_hour = $6, price = $7 WHERE id = $1`,
+    [r0.id, r0.court_id, r0.name, r0.days ?? null, r0.start_hour, r0.end_hour, r0.price]);
+  res.json(await pricingView(await myVenue(req)));
+}));
+
+r.delete('/pricing/rules/:id', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const { rowCount } = await query(`DELETE FROM price_rules WHERE id = $1 AND venue_id = $2`, [int(req.params.id, 'id'), v.id]);
+  if (!rowCount) throw new HttpError(404, 'Aturan tidak ditemukan');
+  res.json(await pricingView(v));
+}));
+
+/** Pratinjau harga satu lapangan selama seminggu (Min–Sab) dari tanggal tertentu. */
+r.get('/pricing/week', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const p = await loadPricing({ query }, v.id);
+  const courtId = int(req.query.court_id, 'Lapangan');
+  if (!(courtId in p.courtBase)) throw new HttpError(404, 'Lapangan tidak ditemukan');
+  // tanggal acuan: Minggu terdekat ke belakang dari hari ini, supaya kolom Min..Sab
+  const today = nowWib().date;
+  const sun = new Date(Date.parse(today) - new Date(`${today}T00:00:00Z`).getUTCDay() * 86400_000);
+  const days = Array.from({ length: 7 }, (_, i) => new Date(sun.getTime() + i * 86400_000).toISOString().slice(0, 10));
+  res.json({ open_hour: v.open_hour, close_hour: v.close_hour, days: days.map((d) => dayPrices(p, [courtId], d)[courtId]) });
 }));
 
 /* ===== Promo venue (ditanggung mitra) ===== */

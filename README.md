@@ -91,6 +91,16 @@ Ikon lonceng ada di beranda & halaman Booking pemain, serta di sidebar dasbor mi
 
 Catatan: push butuh HTTPS. Di iPhone/iPad push hanya jalan setelah FutsalYuk dipasang ke Layar Utama (iOS 16.4+). Build native Android/iOS/desktop memakai lonceng di dalam aplikasi (push native butuh Firebase/APNs, bisa ditambahkan nanti). Tanpa kunci VAPID, lonceng tetap berfungsi. Pengingat main, ajakan ulasan, dan pengingat tutup kas dikirim oleh cron `/jobs/reminder` dan tidak akan terkirim dua kali.
 
+### Tarif sewa
+
+Menu mitra **Tarif sewa** (di HP: *Lainnya → Tarif*):
+
+- **Harga dasar** per jam untuk semua lapangan, plus harga khusus per lapangan (misal Lapangan 3 vinyl lebih mahal). Kosong = ikut harga dasar.
+- **Aturan harga** per hari dan jam, untuk semua lapangan atau satu lapangan saja. Template cepat: *Malam*, *Akhir pekan*, *Pagi hemat*. Urutan yang dipakai: aturan khusus lapangan → aturan semua lapangan → harga dasar lapangan → harga dasar venue. Aturan yang bentrok di lingkup yang sama ditolak supaya harga selalu jelas.
+- **Pratinjau seminggu**: tabel jam × hari per lapangan, warna menunjukkan murah/mahal.
+- Harga dihitung per jam main, jadi booking 17.00–19.00 dengan tarif malam mulai 18.00 = harga sore + harga malam. Berlaku untuk booking aplikasi, walk-in, perhitungan promo, dan DP. Booking yang sudah dibuat tidak berubah.
+- Pemain melihat "mulai Rp…" di daftar venue, harga tiap lapangan, dan harga di setiap jam ketika tarifnya berbeda.
+
 ### Promo
 
 Semua potongan dihitung di server; pemain melihat harga coret dan total hemat sebelum bayar.
@@ -327,6 +337,9 @@ Build lokal (opsional): `cd web && npm run cap:android`, lalu buka folder `web/a
 | POST | `/mitra/scan` (cek tiket), `/mitra/bookings/:id/checkin` (`{ settle: true, payment }` untuk terima sisa bayar) | mitra |
 | DELETE | `/mitra/bookings/:id/checkin` (batalkan check-in, hari yang sama) | mitra |
 | GET | `/mitra/cash?date=` (rekap kas) | mitra |
+| GET | `/mitra/pricing`, `/mitra/pricing/week?court_id=` | mitra |
+| PUT | `/mitra/pricing/base` (harga dasar venue & per lapangan) | mitra |
+| POST/PATCH/DELETE | `/mitra/pricing/rules` (aturan hari/jam) | mitra |
 | GET/POST/PATCH/DELETE | `/mitra/promos` | mitra |
 | GET/POST/PATCH | `/admin/promos` | admin |
 | POST | `/bookings/quote` (harga + promo sebelum booking; `code` opsional) | pemain |

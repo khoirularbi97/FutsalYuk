@@ -250,3 +250,18 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS discount INT NOT NULL DEFAULT 0;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS promo_id INT REFERENCES promos(id) ON DELETE SET NULL;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS promo_funded_by TEXT;    -- 'mitra' | 'platform'
 CREATE INDEX IF NOT EXISTS bookings_promo ON bookings (promo_id);
+
+-- ===== Tarif: harga dasar per lapangan + aturan harga per hari/jam =====
+ALTER TABLE courts ADD COLUMN IF NOT EXISTS price_per_hour INT;   -- NULL = ikut harga venue
+CREATE TABLE IF NOT EXISTS price_rules (
+  id         SERIAL PRIMARY KEY,
+  venue_id   INT NOT NULL REFERENCES venues(id) ON DELETE CASCADE,
+  court_id   INT REFERENCES courts(id) ON DELETE CASCADE,       -- NULL = semua lapangan
+  name       TEXT NOT NULL,
+  days       INT[],                                              -- 0 = Minggu … 6 = Sabtu; NULL = setiap hari
+  start_hour INT NOT NULL,
+  end_hour   INT NOT NULL,
+  price      INT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS price_rules_venue ON price_rules (venue_id);

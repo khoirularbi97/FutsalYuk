@@ -54,7 +54,11 @@ function VenueBody({ data }) {
   }
 
   const dur = sel ? sel.to - sel.from + 1 : 0;
-  const sewa = venue.price_per_hour * dur;
+  const priceOf = (h) => avail?.prices?.[court]?.[h] ?? selectedPrice;
+  const selectedPrice = courts.find((c) => c.id === court)?.price_per_hour ?? venue.price_per_hour;
+  const sewa = sel ? Array.from({ length: dur }, (_, i) => priceOf(sel.from + i)).reduce((a, x) => a + x, 0) : 0;
+  const dayPrices = hours.map((h) => priceOf(h));
+  const varies = new Set(dayPrices).size > 1;
   const promoHours = new Set(avail?.promo_hours || []);
 
   // Hitung ulang harga setiap pilihan berubah. Kode yang tidak lagi berlaku dilepas dengan pesan.
@@ -150,6 +154,7 @@ function VenueBody({ data }) {
                   {c.photos?.length ? <img src={c.photos[0]} alt="" style={{ width: '100%', height: 72, objectFit: 'cover', display: 'block' }} /> : <CourtVisual court={c} height={72} label={false} />}
                 </span>
                 <b style={{ fontSize: 13 }}>{c.name}</b>
+                <small style={{ color: 'var(--lime)', fontWeight: 700 }}>{rp(c.price_per_hour)}/jam</small>
                 <small>{courtInfo(c)}</small>
               </button>
             ))}
@@ -169,10 +174,10 @@ function VenueBody({ data }) {
         </section>
 
         <section aria-labelledby="jam">
-          <div className="row"><h2 id="jam" style={{ fontSize: 15 }}>Jam main · {rp(venue.price_per_hour)}/jam</h2><span className="mute" style={{ fontSize: 11 }}>Dicoret = tidak tersedia{promoHours.size ? ' · % = promo' : ''}</span></div>
+          <div className="row"><h2 id="jam" style={{ fontSize: 15 }}>Jam main · {varies ? `${rp(Math.min(...dayPrices))}–${rp(Math.max(...dayPrices))}` : rp(dayPrices[0] ?? selectedPrice)}/jam</h2><span className="mute" style={{ fontSize: 11 }}>Dicoret = tidak tersedia{promoHours.size ? ' · % = promo' : ''}</span></div>
           {!avail ? <div className="spin" /> : (
             <div className="slots" style={{ marginTop: 8 }}>
-              {hours.map((h) => <button key={h} className={promoHours.has(h) && !blocked(h) ? 'promo' : undefined} disabled={blocked(h)} aria-pressed={!!sel && h >= sel.from && h <= sel.to} aria-label={`${h}.00 sampai ${h + 1}.00${promoHours.has(h) ? ', ada promo' : ''}`} onClick={() => tap(h)}>{h}.00</button>)}
+              {hours.map((h) => <button key={h} className={promoHours.has(h) && !blocked(h) ? 'promo' : undefined} disabled={blocked(h)} aria-pressed={!!sel && h >= sel.from && h <= sel.to} aria-label={`${h}.00 sampai ${h + 1}.00${promoHours.has(h) ? ', ada promo' : ''}`} onClick={() => tap(h)}>{h}.00{varies && <small>{Math.round(priceOf(h) / 1000)}rb</small>}</button>)}
             </div>
           )}
           <div className="glass" style={{ marginTop: 10, fontSize: 13, borderRadius: 12, padding: '10px 12px' }} aria-live="polite">

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { eligibleHours, promoLabel, publicPromo } from '../lib/promos.js';
+import { basePrice, dayPrices, loadPricing, priceRange } from '../lib/pricing.js';
 import { query } from '../db.js';
 import { expireHolds } from '../lib/bookings.js';
 import { photoUrl } from '../lib/storage.js';
@@ -68,6 +69,7 @@ r.get('/', ah(async (req, res) => {
   const takenBy = Object.fromEntries(taken.map((t) => [t.venue_id, t.n]));
   const promos = await autoPromos(venues.map((v) => v.id), date);
   let list = await Promise.all(venues.map(async (v) => {
+    const range = priceRange(await loadPricing({ query }, v.id));
     const hoursLeft = Math.max(0, v.close_hour - Math.max(v.open_hour, hour + 1));
     const { photo_key, ...rest } = v;
     const dist = myLat != null && myLng != null && v.lat != null && v.lng != null
@@ -79,15 +81,16 @@ r.get('/', ah(async (req, res) => {
       rating_avg: v.rating_avg == null ? null : Number(v.rating_avg),
       free_today: Math.max(0, hoursLeft * v.courts - (takenBy[v.id] || 0)),
       photo_url: photo_key ? await photoUrl(photo_key) : null,
+      price_from: range.min, price_to: range.max,
       promo: (() => {
-        const best = promosFor(promos, v.id).sort((a, b) => (b.kind === 'percent' ? b.value * v.price_per_hour / 100 : b.value) - (a.kind === 'percent' ? a.value * v.price_per_hour / 100 : a.value))[0];
+        const best = promosFor(promos, v.id).sort((a, b) => (b.kind === 'percent' ? b.value * range.min / 100 : b.value) - (a.kind === 'percent' ? a.value * range.min / 100 : a.value))[0];
         return best ? promoLabel(best) : null;
       })(),
     };
   }));
   const sort = req.query.sort;
   const by = {
-    murah: (a, b) => a.price_per_hour - b.price_per_hour,
+    murah: (a, b) => a.price_from - b.price_from,
     rating: (a, b) => (b.rating_avg ?? 0) - (a.rating_avg ?? 0) || b.rating_count - a.rating_count,
   }[sort] || ((a, b) => (a.distance_km ?? 1e9) - (b.distance_km ?? 1e9));
   list = list.sort(by);
@@ -101,6 +104,8 @@ r.get('/:id', ah(async (req, res) => {
   if (!rows[0]) throw new HttpError(404, 'Venue tidak ditemukan');
   const courts = await query(
     `SELECT id, name, surface, indoor, size FROM courts WHERE venue_id = $1 AND active ORDER BY sort_order, name`, [id]);
+  const pricing = await loadPricing({ query }, id);
+  for (const c of courts.rows) c.price_per_hour = basePrice(pricing, c.id);
   const cphotos = await query(
     `SELECT cp.court_id, cp.object_key FROM court_photos cp JOIN courts c ON c.id = cp.court_id
       WHERE c.venue_id = $1 AND c.active ORDER BY cp.id`, [id]);
@@ -120,6 +125,7 @@ r.get('/:id', ah(async (req, res) => {
       distance_km: v.distance_km == null ? null : Number(v.distance_km),
       rating_avg: v.rating_avg == null ? null : Number(v.rating_avg),
       maps: mapsLinks(v),
+      price_from: priceRange(pricing).min, price_to: priceRange(pricing).max,
     },
     courts: courts.rows,
     photos: (await Promise.all(photos.rows.map((p) => photoUrl(p.object_key)))).filter(Boolean),
@@ -162,7 +168,9 @@ r.get('/:id/availability', ah(async (req, res) => {
   // Jam yang kena promo otomatis pada tanggal ini (untuk tanda harga coret di jadwal).
   const promos = (await autoPromos([id], now.date)).filter((p) => (!p.valid_from || date >= p.valid_from) && (!p.valid_until || date <= p.valid_until));
   const promo_hours = [...new Set(promos.flatMap((p) => eligibleHours(p, date, Array.from({ length: 24 }, (_, h) => h))))].sort((a, b) => a - b);
-  res.json({ date, taken, past_until: date === now.date ? now.hour : date < now.date ? 24 : -1, promo_hours });
+  const pricing = await loadPricing({ query }, id);
+  const { rows: cs } = await query(`SELECT id FROM courts WHERE venue_id = $1 AND active`, [id]);
+  res.json({ date, taken, past_until: date === now.date ? now.hour : date < now.date ? 24 : -1, promo_hours, prices: dayPrices(pricing, cs.map((c) => c.id), date) });
 }));
 
 export default r;

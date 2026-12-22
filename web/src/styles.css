@@ -275,3 +275,14 @@ body:has(.pbar) .toasts,body:has(.paybar) .toasts{bottom:calc(96px + env(safe-ar
 .daypick button{min-height:40px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:#fff;font-weight:700;font-size:12px}
 .daypick button[aria-pressed=true]{background:var(--blue);border-color:var(--blue2)}
 .avatar{width:56px;height:56px;border-radius:28px;display:grid;place-items:center;font-weight:800;font-size:19px;background:linear-gradient(135deg,var(--blue),var(--cyan));flex:none}
+/* ===== Tarif ===== */
+.rulerow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.05)}
+.rulerow .rprice{font-size:16px;white-space:nowrap}
+.courtprice{display:flex;align-items:center;gap:10px;font-weight:700;font-size:14px}
+.courtprice span{flex:1}
+.courtprice input{width:160px;height:42px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);color:#fff;padding:0 10px;font-size:15px;outline:none}
+.weekgrid{border-collapse:separate;border-spacing:3px;width:100%;min-width:480px;font-size:12px}
+.weekgrid th{color:var(--mute);font-weight:700;padding:4px}
+.weekgrid tbody th{text-align:right;white-space:nowrap}
+.weekgrid td{text-align:center;padding:7px 4px;border-radius:7px;font-weight:700;color:#fff}
+.slots button small{display:block;font-size:10px;font-weight:600;opacity:.8;margin-top:1px}

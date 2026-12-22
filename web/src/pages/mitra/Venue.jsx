@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { api } from '../../lib/api.js';
 import { rp } from '../../lib/format.js';
@@ -103,7 +104,7 @@ function Edit({ data, reload }) {
       <div className="dhead"><div><h1>{v.name}</h1><span className="mute" style={{ fontSize: 13 }}>Status: {v.status} · semua perubahan langsung tampil di aplikasi pemain</span></div></div>
 
       <div className="cols">
-        <form className="panel glass" onSubmit={(e) => { e.preventDefault(); save({ ...p, price_per_hour: Number(p.price_per_hour), open_hour: Number(p.open_hour), close_hour: Number(p.close_hour) }, 'Profil venue disimpan.'); }}>
+        <form className="panel glass" onSubmit={(e) => { e.preventDefault(); save({ ...p, price_per_hour: undefined, open_hour: Number(p.open_hour), close_hour: Number(p.close_hour) }, 'Profil venue disimpan.'); }}>
           <h2 style={{ fontSize: 17 }}>Profil & harga</h2>
           <label className="fld">Nama venue<input required minLength={3} maxLength={80} value={p.name} onChange={setF('name')} /></label>
           <label className="fld">Daerah / kecamatan<input required minLength={2} maxLength={60} value={p.area} onChange={setF('area')} placeholder="Misal: Cikarang Utara" /></label>
@@ -114,8 +115,8 @@ function Edit({ data, reload }) {
             <label className="fld" style={{ flex: 1 }}>Jam buka<select value={p.open_hour} onChange={setF('open_hour')}>{hours.slice(0, 24).map((h) => <option key={h} value={h}>{h}.00</option>)}</select></label>
             <label className="fld" style={{ flex: 1 }}>Jam tutup<select value={p.close_hour} onChange={setF('close_hour')}>{hours.slice(1).map((h) => <option key={h} value={h}>{h}.00</option>)}</select></label>
           </div>
-          <label className="fld">Harga per jam (Rp)<input type="number" min="10000" step="5000" inputMode="numeric" value={p.price_per_hour} onChange={setF('price_per_hour')} /></label>
-          <span className="note">Harga baru berlaku untuk booking berikutnya. Perubahan nama atau daerah diberitahukan ke admin FutsalYuk.</span>
+          <div className="kvs"><span>Harga sewa</span><Link to="/mitra/tarif" style={{ color: 'var(--lime)', fontWeight: 700 }}>Atur di Tarif sewa →</Link></div>
+          <span className="note">Perubahan nama atau daerah diberitahukan ke admin FutsalYuk.</span>
           <button className="btn pri" style={{ alignSelf: 'flex-start' }}>Simpan profil</button>
         </form>
 

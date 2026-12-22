@@ -35,7 +35,7 @@ export function eligibleHours(p, date, hours) {
 }
 
 /** Hitung potongan tanpa cek kuota. Mengembalikan { discount } atau { reason }. */
-export function evaluate(p, { date, startHour, duration, rate, venueId }) {
+export function evaluate(p, { date, startHour, duration, rate, rates, venueId }) {
   if (!p.active) return { reason: 'Promo sudah tidak aktif' };
   if (p.venue_id && p.venue_id !== venueId) return { reason: 'Kode tidak berlaku di venue ini' };
   if (p.valid_from && date < p.valid_from) return { reason: `Promo berlaku mulai ${p.valid_from}` };
@@ -43,7 +43,8 @@ export function evaluate(p, { date, startHour, duration, rate, venueId }) {
   if (duration < p.min_hours) return { reason: `Minimal main ${p.min_hours} jam untuk promo ini` };
   const hrs = eligibleHours(p, date, Array.from({ length: duration }, (_, i) => startHour + i));
   if (!hrs.length) return { reason: `Promo hanya untuk ${promoRules(p) || 'jam tertentu'}` };
-  const base = rate * hrs.length;
+  // Harga bisa beda tiap jam (tarif malam, dll.): jumlahkan harga jam yang kena promo.
+  const base = hrs.reduce((a, h) => a + (rates ? rates[h - startHour] : rate), 0);
   let d = p.kind === 'percent' ? Math.floor((base * p.value) / 100) : p.value;
   if (p.max_discount) d = Math.min(d, p.max_discount);
   d = Math.min(d, base);

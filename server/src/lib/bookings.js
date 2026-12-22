@@ -1,6 +1,7 @@
 import { query } from '../db.js';
 import { HttpError, bookingCode, nowWib, startsAt } from './util.js';
 import { pickPromo } from './promos.js';
+import { loadPricing, ratesFor } from './pricing.js';
 
 export const HOLD_MINUTES = 10;
 export const MAX_DAYS_AHEAD = 30;
@@ -47,12 +48,13 @@ export async function createBooking(client, { courtId, date, startHour, duration
   if (date < now.date || date > maxDate) throw new HttpError(400, 'Tanggal di luar rentang booking');
   if (date === now.date && startHour <= now.hour) throw new HttpError(400, 'Jam mulai sudah lewat');
 
-  const rate = court.price_per_hour;
-  const baseTotal = rate * duration;
+  const rates = ratesFor(await loadPricing(client, court.venue_id), courtId, date, startHour, duration);
+  const baseTotal = rates.reduce((a, x) => a + x, 0);
+  const rate = Math.round(baseTotal / duration); // rata-rata per jam (untuk tampilan)
   const isApp = source === 'app';
   const fee = isApp ? await getServiceFee(client) : 0;
   // Promo hanya untuk booking lewat aplikasi. Baris promo dikunci supaya kuota tidak terlampaui.
-  const promo = isApp ? await pickPromo(client, { date, startHour, duration, rate, venueId: court.venue_id }, { code, userId, lock: true }) : null;
+  const promo = isApp ? await pickPromo(client, { date, startHour, duration, rate, rates, venueId: court.venue_id }, { code, userId, lock: true }) : null;
   const discount = promo?.discount || 0;
   const total = baseTotal - discount;
 
@@ -95,13 +97,14 @@ export async function quote(db, { courtId, date, startHour, duration, userId, co
     `SELECT c.venue_id, v.price_per_hour, v.status FROM courts c JOIN venues v ON v.id = c.venue_id WHERE c.id = $1 AND c.active`, [courtId]);
   const c = rows[0];
   if (!c || c.status !== 'aktif') throw new HttpError(404, 'Lapangan tidak ditemukan');
-  const rate = c.price_per_hour;
-  const promo = await pickPromo(db, { date, startHour, duration, rate, venueId: c.venue_id }, { code, userId });
+  const rates = ratesFor(await loadPricing(db, c.venue_id), courtId, date, startHour, duration);
+  const base = rates.reduce((a, x) => a + x, 0);
+  const rate = Math.round(base / duration);
+  const promo = await pickPromo(db, { date, startHour, duration, rate, rates, venueId: c.venue_id }, { code, userId });
   const fee = await getServiceFee(db);
-  const base = rate * duration;
   const discount = promo?.discount || 0;
   const total = base - discount;
-  return { rate, base_total: base, discount, total, service_fee: fee, promo: promo?.promo || null, due: { dp: Math.round(total / 2) + fee, lunas: total + fee } };
+  return { rate, rates, base_total: base, discount, total, service_fee: fee, promo: promo?.promo || null, due: { dp: Math.round(total / 2) + fee, lunas: total + fee } };
 }
 
 /** Kebijakan refund: >= 24 jam sebelum main = penuh, selain itu 50%. */
