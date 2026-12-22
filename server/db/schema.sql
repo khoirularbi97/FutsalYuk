@@ -154,3 +154,39 @@ CREATE INDEX IF NOT EXISTS court_photos_court ON court_photos (court_id, id);
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS checked_in_at TIMESTAMPTZ;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS checked_in_by INT REFERENCES users(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS bookings_code ON bookings (code);
+
+-- ===== Kas di kasir: setiap uang yang diterima/dikembalikan di lokasi =====
+-- amount negatif = uang dikembalikan (refund tunai/QRIS/transfer dari kasir).
+CREATE TABLE IF NOT EXISTS cash_payments (
+  id           SERIAL PRIMARY KEY,
+  venue_id     INT NOT NULL REFERENCES venues(id) ON DELETE CASCADE,
+  booking_id   INT REFERENCES bookings(id) ON DELETE SET NULL,
+  method       TEXT NOT NULL CHECK (method IN ('tunai', 'qris', 'transfer')),
+  kind         TEXT NOT NULL DEFAULT 'bayar' CHECK (kind IN ('bayar', 'refund')),
+  amount       INT NOT NULL CHECK (amount <> 0),
+  tendered     INT,                      -- uang yang diserahkan pelanggan (tunai)
+  cashier_id   INT REFERENCES users(id) ON DELETE SET NULL,
+  cashier_name TEXT,                     -- nama kasir jaga (perangkat kasir bisa dipakai bergantian)
+  note         TEXT,
+  biz_date     DATE NOT NULL,            -- tanggal kas (WIB)
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS cash_payments_day ON cash_payments (venue_id, biz_date);
+CREATE INDEX IF NOT EXISTS cash_payments_booking ON cash_payments (booking_id);
+
+-- Tutup kas harian: uang fisik di laci dicocokkan dengan catatan sistem.
+CREATE TABLE IF NOT EXISTS cash_closings (
+  id            SERIAL PRIMARY KEY,
+  venue_id      INT NOT NULL REFERENCES venues(id) ON DELETE CASCADE,
+  biz_date      DATE NOT NULL,
+  opening_cash  INT NOT NULL DEFAULT 0,  -- modal awal / uang kembalian di laci
+  expected_cash INT NOT NULL,            -- modal awal + tunai bersih menurut sistem
+  counted_cash  INT NOT NULL,            -- uang yang benar-benar dihitung
+  difference    INT NOT NULL,            -- counted - expected
+  totals        JSONB NOT NULL,
+  note          TEXT,
+  closed_by     INT REFERENCES users(id) ON DELETE SET NULL,
+  closed_by_name TEXT,
+  closed_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (venue_id, biz_date)
+);

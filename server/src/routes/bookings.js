@@ -103,6 +103,9 @@ r.post('/:id/cancel', auth('pemain'), ah(async (req, res) => {
     return res.json({ ok: true, refund: 0 });
   }
   if (b.status !== 'aktif') throw new HttpError(400, 'Booking ini tidak bisa dibatalkan');
+  if (b.checked_in_at) throw new HttpError(400, 'Kamu sudah check-in di venue. Hubungi kasir untuk pembatalan.');
+  const onsite = await query(`SELECT COALESCE(sum(amount), 0)::int AS n FROM cash_payments WHERE booking_id = $1`, [b.id]);
+  if (onsite.rows[0].n > 0) throw new HttpError(400, 'Sebagian pembayaran dilakukan di kasir. Pembatalan dan pengembalian uang dilakukan oleh venue.');
   const refund = refundFor(b);
   await tx((c) => cancelBooking(c, b, refund.amount));
   res.json({ ok: true, refund: refund.amount, full: refund.full });

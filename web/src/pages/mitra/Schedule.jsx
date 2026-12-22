@@ -1,3 +1,4 @@
+import { PayModal, PaymentFields, getCashier, METHOD_LABEL } from '../../components/Payment.jsx';
 import { useState } from 'react';
 import { api } from '../../lib/api.js';
 import { courtLabel, addDays, dLabel, rp, timeRange, todayWib } from '../../lib/format.js';
@@ -35,11 +36,11 @@ export function ScheduleGrid({ onChange }) {
             const b = d.bookings.find((x) => x.court_id === c.id && h >= x.start_hour && h < x.start_hour + x.duration);
             if (b) {
               const span = Math.min(b.start_hour + b.duration, d.close_hour) - h;
-              const cls = b.status === 'hold' ? 'hold' : b.source === 'walkin' ? 'walk' : b.paid_amount < b.total ? 'dp' : 'lunas';
+              const cls = b.status === 'hold' ? 'hold' : b.paid_amount < b.total ? 'dp' : b.source === 'walkin' ? 'walk' : 'lunas';
               out.push(<button key={h} className={`c ${cls}`} style={{ gridColumn: `span ${span}` }} onClick={() => setDetail(b)}>{b.checked_in_at && <span aria-label="sudah check-in">✓ </span>}{b.customer_name}{span > 1 && <><br /><span style={{ fontWeight: 500 }}>{timeRange(b)}</span></>}{b.status === 'hold' && <><br /><span style={{ fontWeight: 500 }}>menunggu bayar</span></>}</button>);
               h += span - 1;
             } else {
-              out.push(<button key={h} className="c" disabled={past(h)} aria-label={`Lapangan ${c.name} jam ${h}.00 kosong, tambah walk-in`} onClick={() => setWalk({ court: c, hour: h, date: d.date, hours })}>{!past(h) && <span className="mute" style={{ fontWeight: 600 }}>+ walk-in</span>}</button>);
+              out.push(<button key={h} className="c" disabled={past(h)} aria-label={`Lapangan ${c.name} jam ${h}.00 kosong, tambah walk-in`} onClick={() => setWalk({ court: c, hour: h, date: d.date, hours, price: d.price_per_hour })}>{!past(h) && <span className="mute" style={{ fontWeight: 600 }}>+ walk-in</span>}</button>);
             }
           }
           return out;
@@ -53,7 +54,7 @@ export function ScheduleGrid({ onChange }) {
           </div>
         );
       }}</Loadable>
-      {walk && <WalkIn w={walk} onClose={() => setWalk(null)} onDone={() => { setWalk(null); reload(); toast('Booking walk-in tersimpan.'); }} />}
+      {walk && <WalkIn w={walk} onClose={() => setWalk(null)} onDone={(m) => { setWalk(null); reload(); toast(m); }} />}
       {detail && <Detail b={detail} onClose={() => setDetail(null)} onDone={(m) => { setDetail(null); reload(); toast(m); }} />}
     </div>
   );
@@ -62,24 +63,32 @@ export function ScheduleGrid({ onChange }) {
 function WalkIn({ w, onClose, onDone }) {
   const [name, setName] = useState('');
   const [dur, setDur] = useState(1);
+  const [later, setLater] = useState(false);
+  const [pay, setPay] = useState(null);
   const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
   const max = Math.min(6, w.hours[w.hours.length - 1] + 1 - w.hour);
+  const total = (w.court.price_per_hour || w.price || 0) * dur;
   async function save(e) {
     e.preventDefault();
+    setBusy(true); setErr('');
     try {
-      await api('/mitra/bookings', { method: 'POST', body: { court_id: w.court.id, date: w.date, start_hour: w.hour, duration: dur, name } });
-      onDone();
-    } catch (x) { setErr(x.message); }
+      const r = await api('/mitra/bookings', { method: 'POST', body: { court_id: w.court.id, date: w.date, start_hour: w.hour, duration: dur, name, ...(later ? { pay_later: true } : { payment: pay }) } });
+      onDone(later ? 'Walk-in tersimpan, belum dibayar.' : r.change ? `Walk-in lunas. Kembalian ${rp(r.change)}.` : 'Walk-in tersimpan dan lunas.');
+    } catch (x) { setErr(x.message); setBusy(false); }
   }
   return (
     <Modal onClose={onClose} label="Booking walk-in">
       <form onSubmit={save} className="col" style={{ gap: 14 }}>
         <h2 style={{ fontSize: 20 }}>Booking walk-in</h2>
-        <span style={{ color: '#DCE7FF' }}>Lapangan {w.court.name} · {dLabel(w.date)} · mulai {w.hour}.00</span>
+        <span style={{ color: '#DCE7FF' }}>{courtLabel(w.court.name)} · {dLabel(w.date)} · mulai {w.hour}.00</span>
         <label className="fld">Nama pelanggan<input value={name} onChange={(e) => setName(e.target.value)} placeholder="Misal: Tim Ronda" /></label>
         <label className="fld">Durasi<select value={dur} onChange={(e) => setDur(Number(e.target.value))}>{Array.from({ length: max }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} jam ({w.hour}.00–{w.hour + n}.00)</option>)}</select></label>
+        <div className="kvs due"><span>Total sewa</span><b>{rp(total)}</b></div>
+        <label className="check"><input type="checkbox" checked={later} onChange={(e) => setLater(e.target.checked)} /> Bayar nanti (dicatat belum lunas)</label>
+        {!later && <PaymentFields key={total} due={total} onChange={setPay} />}
         {err && <span className="err" role="alert">{err}</span>}
-        <div style={{ display: 'flex', gap: 8 }}><button type="button" className="btn" style={{ flex: 1 }} onClick={onClose}>Batal</button><button className="btn pri" style={{ flex: 1 }}>Simpan (lunas)</button></div>
+        <div style={{ display: 'flex', gap: 8 }}><button type="button" className="btn" style={{ flex: 1 }} onClick={onClose}>Batal</button><button className="btn pri" style={{ flex: 1 }} disabled={busy || (!later && !pay)}>{later ? 'Simpan' : 'Simpan & terima uang'}</button></div>
       </form>
     </Modal>
   );
@@ -87,9 +96,19 @@ function WalkIn({ w, onClose, onDone }) {
 
 function Detail({ b, onClose, onDone }) {
   const [err, setErr] = useState('');
-  const act = async (path, msg) => {
-    try { await api(`/mitra/bookings/${b.id}/${path}`, { method: 'POST' }); onDone(msg); } catch (x) { setErr(x.message); }
+  const [paying, setPaying] = useState(false);
+  const cancel = async () => {
+    try {
+      const r = await api(`/mitra/bookings/${b.id}/cancel`, { method: 'POST', body: { cashier_name: getCashier() || undefined } });
+      const back = (r.refund_cashier || []).map((x) => `${rp(x.amount)} ${METHOD_LABEL[x.method].toLowerCase()}`).join(' + ');
+      onDone(back ? `Booking dibatalkan. Kembalikan ${back} dari kasir.` : r.refund_app ? `Booking dibatalkan, refund ${rp(r.refund_app)} lewat aplikasi.` : 'Booking dibatalkan.');
+    } catch (x) { setErr(x.message); }
   };
+  const due = b.total - b.paid_amount;
+  if (paying) {
+    return <PayModal due={due} subtitle={`${b.customer_name} · ${b.code}`} onClose={() => setPaying(false)}
+      onSubmit={async (payment) => { const r = await api(`/mitra/bookings/${b.id}/settle`, { method: 'POST', body: { payment } }); onDone(r.change ? `Pembayaran dicatat. Kembalian ${rp(r.change)}.` : 'Pembayaran dicatat, booking lunas.'); }} />;
+  }
   return (
     <Modal onClose={onClose} label="Detail booking">
       <h2 style={{ fontSize: 20 }}>{b.customer_name}</h2>
@@ -101,8 +120,8 @@ function Detail({ b, onClose, onDone }) {
       {b.status === 'hold' && <span className="note">Pemain sedang membayar. Slot terbuka lagi kalau 10 menit lewat.</span>}
       {err && <span className="err" role="alert">{err}</span>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {b.status === 'aktif' && b.paid_amount < b.total && <button className="btn pri" style={{ flex: 1 }} onClick={() => act('settle', 'Sisa pembayaran dicatat lunas.')}>Sisa dibayar di lokasi</button>}
-        {b.status === 'aktif' && <button className="btn red" style={{ flex: 1 }} onClick={() => act('cancel', 'Booking dibatalkan, refund penuh dicatat.')}>Batalkan</button>}
+        {b.status === 'aktif' && due > 0 && <button className="btn pri" style={{ flex: 1 }} onClick={() => setPaying(true)}>Terima {rp(due)}</button>}
+        {b.status === 'aktif' && <button className="btn red" style={{ flex: 1 }} onClick={cancel}>Batalkan</button>}
         <button className="btn" style={{ flex: 1 }} onClick={onClose}>Tutup</button>
       </div>
     </Modal>

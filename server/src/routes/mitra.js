@@ -6,6 +6,7 @@ import { IMAGE_TYPES, deleteObject, photoUrl, presignUpload, putImage, storageEn
 import { HttpError, ah, int, isDate, nowWib, parseTicket } from '../lib/util.js';
 import { FACILITIES } from '../lib/facilities.js';
 import { mapsLinks } from './venues.js';
+import { METHODS, assertOpen, onsiteByMethod, readPayment, recordPayment } from '../lib/cash.js';
 import { BOOKING_SELECT } from './bookings.js';
 
 const r = Router();
@@ -226,7 +227,7 @@ r.get('/schedule', ah(async (req, res) => {
     `${BOOKING_SELECT} WHERE b.venue_id = $1 AND b.play_date = $2 AND b.status IN ('hold','aktif') ORDER BY b.start_hour`,
     [v.id, date],
   );
-  res.json({ date, open_hour: v.open_hour, close_hour: v.close_hour, courts: courts.rows, bookings: rows, now: nowWib() });
+  res.json({ date, price_per_hour: v.price_per_hour, open_hour: v.open_hour, close_hour: v.close_hour, courts: courts.rows, bookings: rows, now: nowWib() });
 }));
 
 r.get('/bookings', ah(async (req, res) => {
@@ -249,18 +250,29 @@ r.get('/bookings', ah(async (req, res) => {
 /** Pelanggan datang langsung (walk-in), dicatat lunas oleh kasir. */
 r.post('/bookings', ah(async (req, res) => {
   const v = await myVenue(req);
-  const { court_id, date, start_hour, duration = 1, name } = req.body || {};
+  const { court_id, date, start_hour, duration = 1, name, payment, pay_later } = req.body || {};
   if (!isDate(date)) throw new HttpError(400, 'Tanggal tidak valid');
   const { rows } = await query(`SELECT id FROM courts WHERE id = $1 AND venue_id = $2`, [int(court_id, 'court_id'), v.id]);
   if (!rows[0]) throw new HttpError(404, 'Lapangan tidak ditemukan');
   await expireHolds();
-  const b = await tx((c) => createBooking(c, {
-    courtId: rows[0].id, date,
-    startHour: int(start_hour, 'start_hour', { min: 0, max: 23 }),
-    duration: int(duration, 'duration', { min: 1, max: 6 }),
-    payType: 'lunas', name: String(name || 'Walk-in').slice(0, 60), source: 'walkin',
-  }));
-  res.status(201).json({ booking: b });
+  const out = await tx(async (c) => {
+    const b = await createBooking(c, {
+      courtId: rows[0].id, date,
+      startHour: int(start_hour, 'start_hour', { min: 0, max: 23 }),
+      duration: int(duration, 'duration', { min: 1, max: 6 }),
+      payType: 'lunas', name: String(name || 'Walk-in').slice(0, 60), source: 'walkin',
+    });
+    if (pay_later === true) {
+      // Bayar nanti: tercatat belum lunas sampai kasir menerima uangnya.
+      const up = await c.query(`UPDATE bookings SET paid_amount = 0, paid_at = NULL WHERE id = $1 RETURNING *`, [b.id]);
+      return { booking: up.rows[0], change: 0 };
+    }
+    const pay = readPayment(payment, b.total);
+    await assertOpen(c, v.id);
+    await recordPayment(c, { venueId: v.id, bookingId: b.id, method: pay.method, amount: b.total, tendered: pay.tendered, cashierId: req.user.id, cashierName: pay.cashierName });
+    return { booking: b, change: pay.change };
+  });
+  res.status(201).json(out);
 }));
 
 async function venueBooking(req) {
@@ -270,12 +282,26 @@ async function venueBooking(req) {
   return rows[0];
 }
 
-/** Sisa DP dibayar di lokasi. */
+/** Terima sisa bayar (DP atau walk-in bayar nanti) di kasir, dicatat sebagai transaksi kas. */
+async function settleOnsite(c, req, venueId, bk) {
+  const due = bk.total - bk.paid_amount;
+  if (due <= 0) throw new HttpError(400, 'Booking ini sudah lunas');
+  const pay = readPayment(req.body?.payment, due);
+  await assertOpen(c, venueId);
+  await recordPayment(c, { venueId, bookingId: bk.id, method: pay.method, amount: due, tendered: pay.tendered, cashierId: req.user.id, cashierName: pay.cashierName });
+  await c.query(`UPDATE bookings SET paid_amount = total, paid_at = COALESCE(paid_at, now()) WHERE id = $1`, [bk.id]);
+  return { due, change: pay.change, method: pay.method };
+}
+
 r.post('/bookings/:id/settle', ah(async (req, res) => {
-  const b = await venueBooking(req);
-  if (b.status !== 'aktif') throw new HttpError(400, 'Booking tidak aktif');
-  await query(`UPDATE bookings SET paid_amount = total WHERE id = $1`, [b.id]);
-  res.json({ ok: true });
+  const v = await myVenue(req);
+  const out = await tx(async (c) => {
+    const { rows } = await c.query(`SELECT * FROM bookings WHERE id = $1 AND venue_id = $2 FOR UPDATE`, [int(req.params.id, 'id'), v.id]);
+    if (!rows[0]) throw new HttpError(404, 'Booking tidak ditemukan');
+    if (rows[0].status !== 'aktif') throw new HttpError(400, 'Booking tidak aktif');
+    return settleOnsite(c, req, v.id, rows[0]);
+  });
+  res.json({ ok: true, ...out });
 }));
 
 /* ===== Scan tiket & check-in di kasir ===== */
@@ -330,12 +356,11 @@ r.post('/bookings/:id/checkin', ah(async (req, res) => {
     const vd = verdict(bk);
     if (!vd.ok) throw new HttpError(bk.checked_in_at ? 409 : 400, vd.problems[0]);
     if (vd.due_onsite > 0 && !settle) throw new HttpError(400, `Masih ada sisa bayar Rp${vd.due_onsite.toLocaleString('id-ID')}. Terima dulu pembayarannya.`);
-    const up = await c.query(
-      `UPDATE bookings SET checked_in_at = now(), checked_in_by = $2, paid_amount = CASE WHEN $3 THEN total ELSE paid_amount END
-        WHERE id = $1 RETURNING *`, [bk.id, req.user.id, settle]);
-    return up.rows[0];
+    const paid = vd.due_onsite > 0 ? await settleOnsite(c, req, v.id, bk) : null;
+    const up = await c.query(`UPDATE bookings SET checked_in_at = now(), checked_in_by = $2 WHERE id = $1 RETURNING *`, [bk.id, req.user.id]);
+    return { booking: up.rows[0], paid };
   });
-  res.json({ booking: b, settled: settle });
+  res.json({ booking: b.booking, settled: Boolean(b.paid), change: b.paid?.change || 0 });
 }));
 
 /** Batalkan check-in yang salah catat (hanya di hari yang sama). Pembayaran tidak diubah. */
@@ -349,9 +374,101 @@ r.delete('/bookings/:id/checkin', ah(async (req, res) => {
 
 /** Dibatalkan oleh venue: refund penuh ke pemain. */
 r.post('/bookings/:id/cancel', ah(async (req, res) => {
-  const b = await venueBooking(req);
-  if (b.status !== 'aktif') throw new HttpError(400, 'Booking tidak aktif');
-  await tx((c) => cancelBooking(c, b, b.source === 'app' ? b.paid_amount : 0));
+  const v = await myVenue(req);
+  const out = await tx(async (c) => {
+    const { rows } = await c.query(`SELECT * FROM bookings WHERE id = $1 AND venue_id = $2 FOR UPDATE`, [int(req.params.id, 'id'), v.id]);
+    const b = rows[0];
+    if (!b) throw new HttpError(404, 'Booking tidak ditemukan');
+    if (b.status !== 'aktif') throw new HttpError(400, 'Booking tidak aktif');
+    // Uang yang dulu diterima di kasir dikembalikan dari kasir (dicatat keluar), sisanya lewat platform.
+    const onsite = await onsiteByMethod(c, b.id);
+    const cashBack = onsite.reduce((a, x) => a + x.net, 0);
+    if (cashBack > 0) await assertOpen(c, v.id);
+    for (const x of onsite) {
+      await recordPayment(c, { venueId: v.id, bookingId: b.id, method: x.method, kind: 'refund', amount: -x.net, cashierId: req.user.id, cashierName: req.body?.cashier_name ? String(req.body.cashier_name).slice(0, 40) : null, note: 'Booking dibatalkan venue' });
+    }
+    const viaApp = b.source === 'app' ? Math.max(0, b.paid_amount - cashBack) : 0;
+    await cancelBooking(c, b, viaApp + cashBack);
+    return { refund_app: viaApp, refund_cashier: onsite.map((x) => ({ method: x.method, amount: x.net })) };
+  });
+  res.json({ ok: true, ...out });
+}));
+
+/* ===== Rekap kas harian ===== */
+
+async function cashReport(c, v, date) {
+  const pays = await c.query(
+    `SELECT p.*, b.code, b.customer_name, COALESCE(p.cashier_name, u.name) AS cashier
+       FROM cash_payments p LEFT JOIN bookings b ON b.id = p.booking_id LEFT JOIN users u ON u.id = p.cashier_id
+      WHERE p.venue_id = $1 AND p.biz_date = $2 ORDER BY p.created_at DESC, p.id DESC`, [v.id, date]);
+  const by = Object.fromEntries(Object.keys(METHODS).map((m) => [m, { in: 0, out: 0, net: 0, count: 0 }]));
+  const cashiers = {};
+  for (const p of pays.rows) {
+    const t = by[p.method];
+    if (p.amount > 0) { t.in += p.amount; t.count++; } else t.out += -p.amount;
+    t.net += p.amount;
+    const k = p.cashier || '—';
+    cashiers[k] ||= { name: k, tunai: 0, qris: 0, transfer: 0, total: 0, count: 0 };
+    cashiers[k][p.method] += p.amount; cashiers[k].total += p.amount; cashiers[k].count++;
+  }
+  // Uang yang masuk lewat aplikasi (saldo platform), bukan uang di laci.
+  const app = await c.query(
+    `SELECT COALESCE(sum(b.paid_amount - COALESCE(cp.onsite, 0)), 0)::int AS amount, count(*)::int AS n
+       FROM bookings b LEFT JOIN (SELECT booking_id, sum(amount) AS onsite FROM cash_payments GROUP BY booking_id) cp ON cp.booking_id = b.id
+      WHERE b.venue_id = $1 AND b.source = 'app' AND b.status = 'aktif' AND b.paid_at IS NOT NULL
+        AND (b.paid_at AT TIME ZONE 'Asia/Jakarta')::date = $2`, [v.id, date]);
+  const unpaid = await c.query(
+    `${BOOKING_SELECT} WHERE b.venue_id = $1 AND b.status = 'aktif' AND b.paid_amount < b.total AND b.play_date <= $2
+      ORDER BY b.play_date DESC, b.start_hour LIMIT 50`, [v.id, date]);
+  const closing = await c.query(`SELECT * FROM cash_closings WHERE venue_id = $1 AND biz_date = $2`, [v.id, date]);
+  const total = Object.values(by).reduce((a, t) => a + t.net, 0);
+  return {
+    date, today: nowWib().date, methods: METHODS, by_method: by, total_cashier: total,
+    cashiers: Object.values(cashiers), payments: pays.rows,
+    app_income: app.rows[0], unpaid: unpaid.rows, closing: closing.rows[0] || null,
+  };
+}
+
+r.get('/cash', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const date = req.query.date ? String(req.query.date) : nowWib().date;
+  if (!isDate(date)) throw new HttpError(400, 'Tanggal tidak valid');
+  res.json(await cashReport({ query }, v, date));
+}));
+
+/** Tutup kas: hitung uang fisik, simpan selisih. Setelah ditutup, transaksi hari itu terkunci. */
+r.post('/cash/close', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const date = req.body?.date ? String(req.body.date) : nowWib().date;
+  if (!isDate(date) || date > nowWib().date) throw new HttpError(400, 'Tanggal kas tidak valid');
+  const opening = int(req.body?.opening_cash ?? 0, 'Modal awal', { min: 0, max: 100_000_000 });
+  const counted = int(req.body?.counted_cash, 'Uang dihitung', { min: 0, max: 1_000_000_000 });
+  const note = req.body?.note ? String(req.body.note).slice(0, 300) : null;
+  const closedBy = req.body?.cashier_name ? String(req.body.cashier_name).slice(0, 40) : req.user.name;
+  const row = await tx(async (c) => {
+    await c.query(`SELECT id FROM venues WHERE id = $1 FOR UPDATE`, [v.id]); // cegah tutup kas ganda bersamaan
+    await assertOpen(c, v.id, date);
+    const rep = await cashReport(c, v, date);
+    const expected = opening + rep.by_method.tunai.net;
+    const diff = counted - expected;
+    if (diff !== 0 && !note) throw new HttpError(400, `Ada selisih Rp${diff.toLocaleString('id-ID')}. Tulis catatan penyebabnya sebelum menutup kas.`);
+    const totals = { by_method: rep.by_method, total_cashier: rep.total_cashier, app_income: rep.app_income.amount, transactions: rep.payments.length };
+    const { rows } = await c.query(
+      `INSERT INTO cash_closings (venue_id, biz_date, opening_cash, expected_cash, counted_cash, difference, totals, note, closed_by, closed_by_name)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+      [v.id, date, opening, expected, counted, diff, totals, note, req.user.id, closedBy]);
+    return rows[0];
+  });
+  res.status(201).json({ closing: row });
+}));
+
+/** Buka kembali kas yang sudah ditutup (misal ada pembayaran susulan). */
+r.delete('/cash/close', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const date = req.query.date ? String(req.query.date) : nowWib().date;
+  if (!isDate(date)) throw new HttpError(400, 'Tanggal tidak valid');
+  const { rowCount } = await query(`DELETE FROM cash_closings WHERE venue_id = $1 AND biz_date = $2`, [v.id, date]);
+  if (!rowCount) throw new HttpError(404, 'Kas tanggal ini belum ditutup');
   res.json({ ok: true });
 }));
 

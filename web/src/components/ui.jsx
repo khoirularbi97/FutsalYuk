@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 /* ---------- ikon (garis, tanpa emoji) ---------- */
@@ -64,7 +65,7 @@ export function StatusChip({ b }) {
   if (b.status === 'batal') return <span className="chip c-no">Dibatalkan</span>;
   if (b.status === 'hold') return <span className="chip c-hold">Menunggu bayar</span>;
   if (b.status === 'expired') return <span className="chip c-mute">Kedaluwarsa</span>;
-  if (b.source === 'walkin') return <span className="chip c-walk">Walk-in</span>;
+  if (b.source === 'walkin') return b.paid_amount < b.total ? <span className="chip c-dp">Walk-in · belum bayar</span> : <span className="chip c-walk">Walk-in</span>;
   if (b.paid_amount < b.total) return <span className="chip c-dp">DP</span>;
   return <span className="chip c-ok">Lunas</span>;
 }
@@ -96,10 +97,12 @@ export function Modal({ onClose, children, label }) {
     addEventListener('keydown', k);
     return () => removeEventListener('keydown', k);
   }, [onClose]);
-  return (
+  // Portal ke <body> supaya selalu di atas sidebar/top bar (tidak terjebak stacking context panel kaca).
+  return createPortal(
     <div className="modal" role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="box" ref={box}>{children}</div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -62,6 +62,17 @@ Daftar **Kedatangan hari ini** menampilkan siapa yang sudah datang dan siapa yan
 
 Catatan: kamera hanya bisa dibuka lewat HTTPS (Vercel/domain ber-SSL) atau `localhost`. Aplikasi Android/iOS hasil workflow sudah meminta izin kamera. Opsional: isi env `TICKET_SECRET` di Render untuk kunci tanda tangan tiket tersendiri (kalau kosong memakai `JWT_SECRET`; mengganti kunci membuat QR lama tidak sah, tetapi kode masih bisa diketik).
 
+### Pembayaran di kasir & rekap kas
+
+Setiap uang yang diterima di lokasi dicatat sebagai transaksi: **cara bayar** (Tunai / QRIS venue / Transfer), jumlah, uang yang diserahkan dan kembaliannya, **nama kasir jaga**, dan jam.
+
+- **Walk-in**: pilih cara bayar saat mencatat. Untuk tunai, sistem menghitung kembalian (tombol cepat: uang pas, Rp150.000, Rp200.000, dst.). Bisa juga **Bayar nanti**: booking tercatat belum lunas sampai uangnya diterima.
+- **Sisa DP / walk-in bayar nanti**: diterima dari Jadwal (klik booking), dari Scan tiket ("Terima sisa & check-in"), atau dari daftar *Belum dibayar* di Rekap kas.
+- **Pembatalan oleh venue**: uang yang dulu diterima kasir tercatat keluar per cara bayar ("Kembalikan Rp120.000 tunai dari kasir"); bagian yang dibayar lewat aplikasi direfund lewat platform. Pemain tidak bisa membatalkan sendiri booking yang sudah check-in atau sebagian dibayar di kasir.
+- **Rekap kas** (menu mitra): total per cara bayar, per kasir, daftar transaksi, booking yang belum dibayar, dan uang **lewat aplikasi** yang dipisah karena masuk saldo platform, bukan laci.
+- **Tutup kas**: isi modal awal laci dan uang tunai yang dihitung. Sistem menunjukkan selisih; kalau ada selisih wajib diberi catatan. Setelah ditutup, transaksi tanggal itu terkunci (bisa dibuka kembali bila ada pembayaran susulan).
+- Nama **Kasir jaga** diisi sekali di perangkat kasir (Scan tiket / Rekap kas) dan ikut tersimpan di setiap transaksi.
+
 ### Mode tampilan HP / desktop
 
 Tombol **HP / Desktop** ada di halaman login, beranda pemain, dan sidebar dasbor mitra/admin. Pilihan disimpan per perangkat (`localStorage` `fy_view`).
@@ -267,9 +278,11 @@ Build lokal (opsional): `cd web && npm run cap:android`, lalu buka folder `web/a
 | POST | `/bookings/:id/cancel`, `/bookings/:id/simulate-payment` (mode mock) | pemain |
 | POST/DELETE | `/mitra/venue/photos/upload` (body = file gambar), `/mitra/venue/photos/:id` | mitra |
 | GET/POST/PATCH | `/mitra/venue`, `/mitra/schedule`, `/mitra/bookings`, `/mitra/stats` | mitra |
-| POST | `/mitra/bookings/:id/settle`, `/mitra/bookings/:id/cancel` | mitra |
-| POST | `/mitra/scan` (cek tiket), `/mitra/bookings/:id/checkin` (`{ settle: true }` untuk terima sisa bayar) | mitra |
+| POST | `/mitra/bookings` (walk-in: `payment: { method, tendered, cashier_name }` atau `pay_later: true`), `/mitra/bookings/:id/settle` (`payment`), `/mitra/bookings/:id/cancel` | mitra |
+| POST | `/mitra/scan` (cek tiket), `/mitra/bookings/:id/checkin` (`{ settle: true, payment }` untuk terima sisa bayar) | mitra |
 | DELETE | `/mitra/bookings/:id/checkin` (batalkan check-in, hari yang sama) | mitra |
+| GET | `/mitra/cash?date=` (rekap kas) | mitra |
+| POST/DELETE | `/mitra/cash/close` (tutup / buka kembali kas) | mitra |
 | GET/POST/PUT | `/admin/stats`, `/admin/venues/:id/(approve\|reject\|request-docs)`, `/admin/settings`, `/admin/disputes` | admin |
 | POST | `/webhooks/payment` | penyedia pembayaran (HMAC) |
 | POST | `/jobs/cleanup`, `/jobs/reminder` | cron (`x-cron-secret`) |

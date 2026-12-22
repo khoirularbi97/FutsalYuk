@@ -73,7 +73,8 @@ await tx(async (c) => {
           const walk = rnd() < 0.2;
           const payType = walk ? 'lunas' : rnd() < 0.45 ? 'dp' : 'lunas';
           const total = info.price * dur;
-          const paid = payType === 'dp' ? total / 2 : total;
+          // Walk-in hari ini sudah bayar di kasir; walk-in hari lain dipesan lewat telepon, bayar nanti.
+          const paid = walk ? (d === 0 ? total : 0) : payType === 'dp' ? total / 2 : total;
           const b = (await c.query(
             `INSERT INTO bookings (code, user_id, customer_name, venue_id, court_id, play_date, start_hour, duration, rate, total,
                                    pay_type, paid_amount, service_fee, source, status, paid_at)
@@ -81,6 +82,12 @@ await tx(async (c) => {
             [bookingCode(date), names[Math.floor(rnd() * names.length)], vid, court, date, h, dur, info.price, total,
              payType, paid, walk ? 0 : 5000, walk ? 'walkin' : 'app'])).rows[0].id;
           firstBooking ??= b;
+          if (walk && paid) {
+            await c.query(
+              `INSERT INTO cash_payments (venue_id, booking_id, method, amount, tendered, cashier_name, biz_date)
+               VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+              [vid, b, rnd() < 0.6 ? 'tunai' : 'qris', paid, null, rnd() < 0.5 ? 'Rina' : 'Dodi', date]);
+          }
           await c.query(
             `INSERT INTO booking_slots (booking_id, court_id, play_date, hour)
              SELECT $1, $2, $3, x FROM generate_series($4::int, $5::int) x`, [b, court, date, h, h + dur - 1]);

@@ -3,6 +3,7 @@ import { api } from '../../lib/api.js';
 import { courtLabel as court, dLabel, rp, timeRange } from '../../lib/format.js';
 import { Loadable, StatusChip, useLoad, useToast } from '../../components/ui.jsx';
 import { QrScanner } from '../../components/QrScanner.jsx';
+import { CashierName, PayModal } from '../../components/Payment.jsx';
 
 const clock = (t) => new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }).format(new Date(t));
 
@@ -14,6 +15,7 @@ export default function MitraScan() {
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState('');
   const [lastText, setLastText] = useState('');
+  const [paying, setPaying] = useState(false);
 
   async function check(text) {
     setErr(''); setBusy(true); setLastText(text);
@@ -22,14 +24,16 @@ export default function MitraScan() {
     finally { setBusy(false); }
   }
 
-  async function checkin(settle) {
+  async function checkin(payment) {
+    const r = await api(`/mitra/bookings/${res.booking.id}/checkin`, { method: 'POST', body: payment ? { settle: true, payment } : {} });
+    toast(payment ? `${rp(res.due_onsite)} diterima${r.change ? `, kembalian ${rp(r.change)}` : ''}. ${res.booking.customer_name} sudah check-in.` : `${res.booking.customer_name} sudah check-in.`);
+    setPaying(false);
+    today.reload();
+    await check(lastText);
+  }
+  async function checkinNoPay() {
     setBusy(true);
-    try {
-      await api(`/mitra/bookings/${res.booking.id}/checkin`, { method: 'POST', body: { settle } });
-      toast(settle ? `Sisa ${rp(res.due_onsite)} diterima. ${res.booking.customer_name} sudah check-in.` : `${res.booking.customer_name} sudah check-in.`);
-      today.reload();
-      await check(lastText);
-    } catch (e) { setErr(e.message); setBusy(false); }
+    try { await checkin(null); } catch (e) { setErr(e.message); setBusy(false); }
   }
 
   async function undo() {
@@ -47,7 +51,7 @@ export default function MitraScan() {
 
   return (
     <>
-      <div className="dhead"><div><h1>Scan tiket</h1><span className="mute" style={{ fontSize: 13 }}>Pindai QR di tiket pemain, cek pembayarannya, lalu catat kedatangan.</span></div></div>
+      <div className="dhead"><div><h1>Scan tiket</h1><span className="mute" style={{ fontSize: 13 }}>Pindai QR di tiket pemain, cek pembayarannya, lalu catat kedatangan.</span></div><CashierName /></div>
 
       <div className="scangrid">
         <div className="panel glass">
@@ -92,8 +96,8 @@ export default function MitraScan() {
                 {!res.signed && <span className="note">Kode diketik manual. Cocokkan nama pemain sebelum check-in.</span>}
               </div>
               <div className="col" style={{ gap: 8 }}>
-                {res.ok && res.due_onsite === 0 && <button className="btn pri" disabled={busy} onClick={() => checkin(false)}>Check-in sekarang</button>}
-                {res.ok && res.due_onsite > 0 && <button className="btn pri" disabled={busy} onClick={() => checkin(true)}>Terima {rp(res.due_onsite)} & check-in</button>}
+                {res.ok && res.due_onsite === 0 && <button className="btn pri" disabled={busy} onClick={checkinNoPay}>Check-in sekarang</button>}
+                {res.ok && res.due_onsite > 0 && <button className="btn pri" disabled={busy} onClick={() => setPaying(true)}>Terima {rp(res.due_onsite)} & check-in</button>}
                 {b.checked_in_at && <button className="btn sm" disabled={busy} onClick={undo}>Batalkan check-in (salah catat)</button>}
               </div>
             </>
@@ -101,6 +105,8 @@ export default function MitraScan() {
           {(res || err) && <button className="btn" onClick={next}>Scan tiket berikutnya</button>}
         </div>
       </div>
+
+      {paying && b && <PayModal title="Terima sisa & check-in" due={res.due_onsite} subtitle={`${b.customer_name} · ${b.code}`} confirmLabel="Terima & check-in" onClose={() => setPaying(false)} onSubmit={checkin} />}
 
       <Loadable state={today}>{(d) => {
         const done = d.bookings.filter((x) => x.checked_in_at).length;

@@ -13,6 +13,7 @@ import MitraBookings from './pages/mitra/Bookings.jsx';
 import MitraVenue from './pages/mitra/Venue.jsx';
 import MitraReviews from './pages/mitra/Reviews.jsx';
 import MitraScan from './pages/mitra/Scan.jsx';
+import MitraCash from './pages/mitra/Cash.jsx';
 import AdminReviews from './pages/admin/Reviews.jsx';
 import AdminOverview from './pages/admin/Overview.jsx';
 import AdminVerify from './pages/admin/Verify.jsx';
@@ -27,7 +28,7 @@ function Guard({ role, children }) {
   return children;
 }
 
-const MITRA_NAV = [['/mitra', 'Dasbor'], ['/mitra/scan', 'Scan tiket'], ['/mitra/jadwal', 'Jadwal'], ['/mitra/booking', 'Booking'], ['/mitra/venue', 'Venue & lapangan'], ['/mitra/ulasan', 'Ulasan']];
+const MITRA_NAV = [['/mitra', 'Dasbor'], ['/mitra/scan', 'Scan tiket'], ['/mitra/jadwal', 'Jadwal'], ['/mitra/booking', 'Booking'], ['/mitra/kas', 'Rekap kas'], ['/mitra/venue', 'Venue & lapangan'], ['/mitra/ulasan', 'Ulasan']];
 const ADMIN_NAV = [['/admin', 'Ringkasan'], ['/admin/verifikasi', 'Verifikasi mitra'], ['/admin/transaksi', 'Transaksi'], ['/admin/sengketa', 'Sengketa & refund'], ['/admin/ulasan', 'Moderasi ulasan'], ['/admin/pengaturan', 'Pengaturan']];
 
 export default function App() {
@@ -47,6 +48,7 @@ export default function App() {
       <Route path="/mitra" element={<Guard role="mitra"><DashShell nav={MITRA_NAV} subtitle="Mitra" /></Guard>}>
         <Route index element={<MitraDashboard />} />
         <Route path="scan" element={<MitraScan />} />
+        <Route path="kas" element={<MitraCash />} />
         <Route path="jadwal" element={<MitraSchedule />} />
         <Route path="booking" element={<MitraBookings />} />
         <Route path="venue" element={<MitraVenue />} />
