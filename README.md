@@ -48,6 +48,20 @@ cron-job.org ──► /health (jaga Render tetap bangun), /jobs/cleanup, /jobs/
 - Pembayaran yang masuk setelah waktu tahan habis: kalau slotnya masih kosong, booking diaktifkan lagi. Kalau slot sudah diambil orang lain, booking ditandai untuk refund.
 
 
+### Scan tiket di kasir (check-in)
+
+Menu **Scan tiket** di dasbor mitra:
+
+1. Pemain membuka **Booking saya → Lihat tiket**. QR berisi kode booking plus tanda tangan server (HMAC), jadi tidak bisa dipalsukan dengan menebak kode.
+2. Kasir menekan **Buka kamera** lalu mengarahkan kamera HP/laptop ke QR. Kalau kamera tidak bisa dipakai, kode (mis. `FY-2212-A1B2C3`) bisa diketik.
+3. Hasilnya langsung terlihat: **Tiket valid** (hijau), peringatan (kuning, mis. datang lebih awal), atau ditolak (merah: belum bayar, dibatalkan, bukan hari ini, tiket venue lain, atau sudah dipakai).
+4. **Check-in sekarang**. Kalau masih DP, tombolnya **Terima sisa Rp… & check-in** supaya pelunasan dan kedatangan tercatat sekaligus.
+5. Satu tiket hanya bisa dipakai sekali. Salah catat bisa dibatalkan di hari yang sama.
+
+Daftar **Kedatangan hari ini** menampilkan siapa yang sudah datang dan siapa yang belum. Jadwal menandai booking yang sudah check-in dengan ✓.
+
+Catatan: kamera hanya bisa dibuka lewat HTTPS (Vercel/domain ber-SSL) atau `localhost`. Aplikasi Android/iOS hasil workflow sudah meminta izin kamera. Opsional: isi env `TICKET_SECRET` di Render untuk kunci tanda tangan tiket tersendiri (kalau kosong memakai `JWT_SECRET`; mengganti kunci membuat QR lama tidak sah, tetapi kode masih bisa diketik).
+
 ### Mode tampilan HP / desktop
 
 Tombol **HP / Desktop** ada di halaman login, beranda pemain, dan sidebar dasbor mitra/admin. Pilihan disimpan per perangkat (`localStorage` `fy_view`).
@@ -254,6 +268,8 @@ Build lokal (opsional): `cd web && npm run cap:android`, lalu buka folder `web/a
 | POST/DELETE | `/mitra/venue/photos/upload` (body = file gambar), `/mitra/venue/photos/:id` | mitra |
 | GET/POST/PATCH | `/mitra/venue`, `/mitra/schedule`, `/mitra/bookings`, `/mitra/stats` | mitra |
 | POST | `/mitra/bookings/:id/settle`, `/mitra/bookings/:id/cancel` | mitra |
+| POST | `/mitra/scan` (cek tiket), `/mitra/bookings/:id/checkin` (`{ settle: true }` untuk terima sisa bayar) | mitra |
+| DELETE | `/mitra/bookings/:id/checkin` (batalkan check-in, hari yang sama) | mitra |
 | GET/POST/PUT | `/admin/stats`, `/admin/venues/:id/(approve\|reject\|request-docs)`, `/admin/settings`, `/admin/disputes` | admin |
 | POST | `/webhooks/payment` | penyedia pembayaran (HMAC) |
 | POST | `/jobs/cleanup`, `/jobs/reminder` | cron (`x-cron-secret`) |

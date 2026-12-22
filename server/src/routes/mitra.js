@@ -3,7 +3,7 @@ import { query, tx } from '../db.js';
 import { auth } from '../lib/auth.js';
 import { cancelBooking, createBooking, expireHolds } from '../lib/bookings.js';
 import { IMAGE_TYPES, deleteObject, photoUrl, presignUpload, putImage, storageEnabled } from '../lib/storage.js';
-import { HttpError, ah, int, isDate, nowWib } from '../lib/util.js';
+import { HttpError, ah, int, isDate, nowWib, parseTicket } from '../lib/util.js';
 import { FACILITIES } from '../lib/facilities.js';
 import { mapsLinks } from './venues.js';
 import { BOOKING_SELECT } from './bookings.js';
@@ -237,9 +237,10 @@ r.get('/bookings', ah(async (req, res) => {
     dp: `b.status = 'aktif' AND b.pay_type = 'dp' AND b.paid_amount < b.total`,
     walkin: `b.source = 'walkin' AND b.status = 'aktif'`,
     batal: `b.status = 'batal'`,
+    hariini: `b.status = 'aktif' AND b.play_date = '${nowWib().date}'`,
   }[st] || `b.status IN ('aktif','batal','hold')`;
   const { rows } = await query(
-    `${BOOKING_SELECT} WHERE b.venue_id = $1 AND ${where} ORDER BY b.play_date DESC, b.start_hour DESC LIMIT 200`,
+    `${BOOKING_SELECT} WHERE b.venue_id = $1 AND ${where} ORDER BY b.play_date DESC, b.start_hour ${st === 'hariini' ? 'ASC' : 'DESC'} LIMIT 200`,
     [v.id],
   );
   res.json({ bookings: rows });
@@ -277,6 +278,75 @@ r.post('/bookings/:id/settle', ah(async (req, res) => {
   res.json({ ok: true });
 }));
 
+/* ===== Scan tiket & check-in di kasir ===== */
+
+/** Periksa tiket: apa saja yang menghalangi check-in, dan apa yang perlu diperhatikan kasir. */
+function verdict(b) {
+  const today = nowWib();
+  const problems = [];
+  const warnings = [];
+  if (b.status === 'batal') problems.push('Booking sudah dibatalkan');
+  else if (b.status === 'hold') problems.push('Booking belum dibayar (masih menunggu pembayaran)');
+  else if (b.status === 'expired') problems.push('Booking kedaluwarsa karena tidak dibayar');
+  if (b.status === 'aktif') {
+    if (b.play_date < today.date) problems.push(`Tiket untuk tanggal ${b.play_date}, sudah lewat`);
+    else if (b.play_date > today.date) problems.push(`Tiket untuk tanggal ${b.play_date}, belum hari ini`);
+    else if (b.start_hour + b.duration <= today.hour) warnings.push('Jam main hari ini sudah selesai');
+    else if (b.start_hour - today.hour > 1) warnings.push(`Datang lebih awal: main mulai ${b.start_hour}.00`);
+  }
+  if (b.checked_in_at) problems.push('Tiket sudah dipakai (sudah check-in)');
+  const due = Math.max(0, b.total - b.paid_amount);
+  if (due > 0 && b.status === 'aktif') warnings.push(`Sisa bayar di lokasi ${due}`);
+  return { ok: problems.length === 0, problems, warnings, due_onsite: due };
+}
+
+async function bookingByCode(venueId, code) {
+  const { rows } = await query(
+    `${BOOKING_SELECT.replace('SELECT b.*', 'SELECT b.*, u.phone AS customer_phone, ck.name AS checked_in_by_name')}
+       LEFT JOIN users u ON u.id = b.user_id LEFT JOIN users ck ON ck.id = b.checked_in_by
+      WHERE b.code = $1 AND b.venue_id = $2`, [code, venueId]);
+  return rows[0];
+}
+
+/** Hasil scan/ketik kode → detail booking + penilaian. Belum mengubah apa pun. */
+r.post('/scan', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const { code, signed } = parseTicket(req.body?.text);
+  await expireHolds();
+  const b = await bookingByCode(v.id, code);
+  if (!b) throw new HttpError(404, `Tiket ${code} tidak ditemukan di ${v.name}`);
+  res.json({ booking: b, signed, ...verdict(b) });
+}));
+
+/** Catat kedatangan. settle=true sekaligus menerima sisa bayar di kasir. Satu tiket hanya sekali. */
+r.post('/bookings/:id/checkin', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const id = int(req.params.id, 'id');
+  const settle = req.body?.settle === true;
+  const b = await tx(async (c) => {
+    const { rows } = await c.query(`SELECT * FROM bookings WHERE id = $1 AND venue_id = $2 FOR UPDATE`, [id, v.id]);
+    const bk = rows[0];
+    if (!bk) throw new HttpError(404, 'Booking tidak ditemukan');
+    const vd = verdict(bk);
+    if (!vd.ok) throw new HttpError(bk.checked_in_at ? 409 : 400, vd.problems[0]);
+    if (vd.due_onsite > 0 && !settle) throw new HttpError(400, `Masih ada sisa bayar Rp${vd.due_onsite.toLocaleString('id-ID')}. Terima dulu pembayarannya.`);
+    const up = await c.query(
+      `UPDATE bookings SET checked_in_at = now(), checked_in_by = $2, paid_amount = CASE WHEN $3 THEN total ELSE paid_amount END
+        WHERE id = $1 RETURNING *`, [bk.id, req.user.id, settle]);
+    return up.rows[0];
+  });
+  res.json({ booking: b, settled: settle });
+}));
+
+/** Batalkan check-in yang salah catat (hanya di hari yang sama). Pembayaran tidak diubah. */
+r.delete('/bookings/:id/checkin', ah(async (req, res) => {
+  const b = await venueBooking(req);
+  if (!b.checked_in_at) throw new HttpError(400, 'Booking ini belum check-in');
+  if (b.play_date !== nowWib().date) throw new HttpError(400, 'Check-in hanya bisa dibatalkan di hari yang sama');
+  await query(`UPDATE bookings SET checked_in_at = NULL, checked_in_by = NULL WHERE id = $1`, [b.id]);
+  res.json({ ok: true });
+}));
+
 /** Dibatalkan oleh venue: refund penuh ke pemain. */
 r.post('/bookings/:id/cancel', ah(async (req, res) => {
   const b = await venueBooking(req);
@@ -295,7 +365,8 @@ r.get('/stats', ah(async (req, res) => {
        COALESCE(sum(duration) FILTER (WHERE play_date = $2 AND status = 'aktif'), 0)::int        AS today_hours,
        COALESCE(sum(paid_amount) FILTER (WHERE play_date = $2 AND status = 'aktif'), 0)::int     AS today_paid,
        COALESCE(sum(total - paid_amount) FILTER (WHERE play_date = $2 AND status = 'aktif'), 0)::int AS today_due_onsite,
-       COALESCE(sum(paid_amount) FILTER (WHERE status = 'aktif' AND source = 'app'), 0)::int     AS app_balance
+       COALESCE(sum(paid_amount) FILTER (WHERE status = 'aktif' AND source = 'app'), 0)::int     AS app_balance,
+       count(*) FILTER (WHERE play_date = $2 AND status = 'aktif' AND checked_in_at IS NOT NULL)::int AS today_checked_in
      FROM bookings WHERE venue_id = $1`,
     [v.id, date],
   );

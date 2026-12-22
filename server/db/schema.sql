@@ -149,3 +149,8 @@ CREATE TABLE IF NOT EXISTS court_photos (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS court_photos_court ON court_photos (court_id, id);
+
+-- ===== Check-in di kasir (scan tiket) =====
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS checked_in_at TIMESTAMPTZ;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS checked_in_by INT REFERENCES users(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS bookings_code ON bookings (code);

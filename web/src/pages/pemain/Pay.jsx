@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { api } from '../../lib/api.js';
-import { dLabel, dueNow, rp, timeRange } from '../../lib/format.js';
+import { courtLabel, dLabel, dueNow, rp, timeRange } from '../../lib/format.js';
 import { Icon, Loadable, useLoad, useToast } from '../../components/ui.jsx';
 
 export default function PayPage() {
@@ -60,7 +60,7 @@ function Waiting({ data, reload }) {
         </div>
         <div className="glass" style={{ borderRadius: 18, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div className="kv"><span className="mute">Venue</span><b>{b.venue_name}</b></div>
-          <div className="kv"><span className="mute">Jadwal</span><b>{dLabel(b.play_date)} · {timeRange(b)} · Lap. {b.court_name}</b></div>
+          <div className="kv"><span className="mute">Jadwal</span><b>{dLabel(b.play_date)} · {timeRange(b)} · {courtLabel(b.court_name)}</b></div>
           <div className="kv"><span className="mute">{b.pay_type === 'dp' ? 'Uang muka 50%' : 'Harga sewa'}</span><b>{rp(dueNow(b))}</b></div>
           <div className="kv"><span className="mute">Biaya layanan</span><b>{rp(b.service_fee)}</b></div>
         </div>
@@ -97,7 +97,7 @@ function Done({ b }) {
         <span className="mute small">Kode booking</span>
         <b style={{ fontSize: 24, color: 'var(--lime)' }}>{b.code}</b>
         <b>{b.venue_name}</b>
-        <span style={{ color: '#DCE7FF', fontSize: 13 }}>{dLabel(b.play_date)} · {timeRange(b)} · Lapangan {b.court_name}</span>
+        <span style={{ color: '#DCE7FF', fontSize: 13 }}>{dLabel(b.play_date)} · {timeRange(b)} · {courtLabel(b.court_name)}</span>
         {ok && <span style={{ color: '#DCE7FF', fontSize: 13 }}>{b.paid_amount < b.total ? `DP dibayar ${rp(b.paid_amount)} · sisa ${rp(b.total - b.paid_amount)} di lokasi` : `Lunas ${rp(b.total)}`}</span>}
       </div>
       <Link className="btn pri" to="/app/booking" style={{ width: '100%', minHeight: 50 }}>Lihat booking saya</Link>

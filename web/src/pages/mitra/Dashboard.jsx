@@ -42,11 +42,11 @@ function Active({ v }) {
     <>
       <div className="dhead">
         <div><h1>{v.name}</h1><span className="mute" style={{ fontSize: 13 }}>{dLabel(todayWib())} · {v.area}</span></div>
-        <Link className="btn pri" to="/mitra/jadwal">Kelola jadwal</Link>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><Link className="btn pri" to="/mitra/scan">Scan tiket</Link><Link className="btn" to="/mitra/jadwal">Kelola jadwal</Link></div>
       </div>
       <Loadable state={stats}>{(s) => (
         <div className="stats">
-          <div className="stat glass"><span className="mute small">Booking hari ini</span><b>{s.today_bookings}</b><span className="small" style={{ color: '#A7F3C0' }}>{s.today_walkin} dari walk-in</span></div>
+          <div className="stat glass"><span className="mute small">Booking hari ini</span><b>{s.today_bookings}</b><span className="small" style={{ color: '#A7F3C0' }}>{s.today_checked_in} sudah datang · {s.today_walkin} walk-in</span></div>
           <div className="stat glass"><span className="mute small">Uang masuk hari ini</span><b>{rp(s.today_paid)}</b><span className="mute small">Sisa {rp(s.today_due_onsite)} dibayar di lokasi</span></div>
           <div className="stat glass"><span className="mute small">Okupansi hari ini</span><b>{s.capacity_hours ? Math.round((s.today_hours / s.capacity_hours) * 100) : 0}%</b><span className="mute small">{s.today_hours} dari {s.capacity_hours} jam</span></div>
           <div className="stat glass hi"><span className="small" style={{ color: '#DCE7FF' }}>Saldo dari aplikasi</span><b>{rp(s.app_balance)}</b><span className="small" style={{ color: '#DCE7FF' }}>Dibagi otomatis lewat split payment</span></div>

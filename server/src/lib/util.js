@@ -33,3 +33,24 @@ export function bookingCode(date) {
 export function startsAt(date, hour) {
   return new Date(`${date}T${String(hour).padStart(2, '0')}:00:00+07:00`);
 }
+
+/* ===== Tiket QR =====
+ * Isi QR: FUTSALYUK:<kode>.<tanda tangan>. Tanda tangan = HMAC dari kode, jadi QR tidak bisa
+ * dibuat sendiri hanya dengan menebak kode. Kasir tetap bisa mengetik kode secara manual.
+ */
+const ticketKey = () => process.env.TICKET_SECRET || process.env.JWT_SECRET || 'dev-ticket';
+export const ticketSig = (code) => crypto.createHmac('sha256', ticketKey()).update(code).digest('hex').slice(0, 12).toUpperCase();
+export const ticketPayload = (code) => `FUTSALYUK:${code}.${ticketSig(code)}`;
+
+/** Baca hasil scan atau ketikan kasir → { code, signed }. Melempar 400 kalau QR dipalsukan. */
+export function parseTicket(text) {
+  const raw = String(text || '').trim().toUpperCase().replace(/^FUTSALYUK:/, '').replace(/\s+/g, '');
+  const m = raw.match(/^(FY-\d{4}-[0-9A-F]{6})(?:\.([0-9A-F]{12}))?$/);
+  if (!m) throw new HttpError(400, 'Kode tiket tidak dikenali. Contoh: FY-2212-A1B2C3');
+  const [, code, sig] = m;
+  if (sig) {
+    const want = ticketSig(code);
+    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) throw new HttpError(400, 'QR tiket tidak sah (tanda tangan tidak cocok)');
+  }
+  return { code, signed: Boolean(sig) };
+}

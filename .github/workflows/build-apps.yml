@@ -66,6 +66,10 @@ jobs:
           npx cap add android
           npx capacitor-assets generate --android
           npx cap sync android
+          # Izin kamera untuk fitur Scan tiket (kasir mitra)
+          M=android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.CAMERA' $M || sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#&\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />#' $M
+          grep -q 'android.permission.CAMERA' $M
       - name: Build APK debug (bisa langsung dipasang)
         working-directory: web/android
         run: |
@@ -111,6 +115,8 @@ jobs:
           npx cap add ios --packagemanager SPM
           npx capacitor-assets generate --ios
           npx cap sync ios
+          # Izin kamera untuk fitur Scan tiket (kasir mitra)
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Kamera dipakai kasir untuk memindai QR tiket pemain.'" ios/App/App/Info.plist || true
       - name: Build untuk iPhone (unsigned .ipa) dan Simulator
         working-directory: web/ios/App
         run: |

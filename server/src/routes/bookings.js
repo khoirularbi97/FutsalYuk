@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { query, tx } from '../db.js';
 import { auth } from '../lib/auth.js';
 import { cancelBooking, createBooking, dueNow, expireHolds, markPaid, refundFor } from '../lib/bookings.js';
-import { HttpError, ah, int, isDate, nowWib } from '../lib/util.js';
+import { HttpError, ah, int, isDate, nowWib, ticketPayload } from '../lib/util.js';
 import { provider } from '../payments/index.js';
 
 const r = Router();
@@ -71,7 +71,12 @@ r.get('/me', auth(), ah(async (req, res) => {
       WHERE b.user_id = $1 AND b.status <> 'expired' ORDER BY b.play_date DESC, b.start_hour DESC LIMIT 100`,
     [req.user.id],
   );
-  res.json({ bookings: rows.map((b) => ({ ...b, ended: hasEnded(b), can_review: b.status === 'aktif' && hasEnded(b) && b.my_rating == null })) });
+  res.json({ bookings: rows.map((b) => ({
+    ...b,
+    ended: hasEnded(b),
+    can_review: b.status === 'aktif' && hasEnded(b) && b.my_rating == null,
+    ticket: b.status === 'aktif' ? ticketPayload(b.code) : null,
+  })) });
 }));
 
 async function ownBooking(req) {

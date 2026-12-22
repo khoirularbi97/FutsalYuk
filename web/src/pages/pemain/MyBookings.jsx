@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { api } from '../../lib/api.js';
-import { dLabel, rp, timeRange, todayWib } from '../../lib/format.js';
+import { courtLabel, dLabel, rp, timeRange, todayWib } from '../../lib/format.js';
 import { Loadable, Modal, StarInput, Stars, StatusChip, useLoad, useToast } from '../../components/ui.jsx';
 
 export default function MyBookings() {
@@ -32,8 +32,8 @@ export default function MyBookings() {
           const past = d.bookings.filter((b) => !up.includes(b) && !hold.includes(b));
           const card = (b, act) => (
             <div key={b.id} className="glass" style={{ borderRadius: 20, padding: 16, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div className="row"><b style={{ fontSize: 15 }}>{b.venue_name}</b>{b.status === 'aktif' && b.ended ? <span className="chip c-mute">Selesai</span> : <StatusChip b={b} />}</div>
-              <span style={{ color: '#DCE7FF', fontSize: 13 }}>{b.code} · {dLabel(b.play_date)} · {timeRange(b)} · Lap. {b.court_name}</span>
+              <div className="row"><b style={{ fontSize: 15 }}>{b.venue_name}</b>{b.checked_in_at ? <span className="chip c-ok">Sudah check-in</span> : b.status === 'aktif' && b.ended ? <span className="chip c-mute">Selesai</span> : <StatusChip b={b} />}</div>
+              <span style={{ color: '#DCE7FF', fontSize: 13 }}>{b.code} · {dLabel(b.play_date)} · {timeRange(b)} · {courtLabel(b.court_name)}</span>
               {b.status === 'batal' && b.refund_amount > 0 && <span style={{ fontSize: 13, color: '#FDE68A' }}>Refund {rp(b.refund_amount)} diproses</span>}
               {act === 'aktif' && (
                 <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
@@ -72,15 +72,15 @@ export default function MyBookings() {
 
 function Ticket({ b, onClose }) {
   const [qr, setQr] = useState('');
-  useEffect(() => { QRCode.toDataURL(`FUTSALYUK:${b.code}`, { margin: 0, width: 400 }).then(setQr); }, [b.code]);
+  useEffect(() => { QRCode.toDataURL(b.ticket || `FUTSALYUK:${b.code}`, { margin: 0, width: 400, errorCorrectionLevel: 'M' }).then(setQr); }, [b.code, b.ticket]);
   return (
     <Modal onClose={onClose} label="Tiket masuk">
       <span className="mute small">Tiket masuk</span>
       <b style={{ fontSize: 24, color: 'var(--lime)' }}>{b.code}</b>
-      <b>{b.venue_name} · Lapangan {b.court_name}</b>
+      <b>{b.venue_name} · {courtLabel(b.court_name)}</b>
       <span style={{ color: '#DCE7FF' }}>{dLabel(b.play_date)} · {timeRange(b)}</span>
       <div className="qr" style={{ alignSelf: 'center' }}>{qr && <img src={qr} alt={`QR tiket ${b.code}`} />}</div>
-      <span className="note">Tunjukkan ke kasir saat datang.</span>
+      <span className="note">Tunjukkan QR ini ke kasir saat datang. Naikkan kecerahan layar supaya mudah dipindai.</span>
       <button className="btn pri" onClick={onClose}>Tutup</button>
     </Modal>
   );
@@ -102,7 +102,7 @@ function ReviewModal({ b, onClose, onDone }) {
     <Modal onClose={onClose} label="Beri ulasan">
       <form onSubmit={send} className="col" style={{ gap: 12 }}>
         <h2 style={{ fontSize: 20 }}>{b.venue_name}</h2>
-        <span className="mute small">{dLabel(b.play_date)} · {timeRange(b)} · Lap. {b.court_name}</span>
+        <span className="mute small">{dLabel(b.play_date)} · {timeRange(b)} · {courtLabel(b.court_name)}</span>
         <StarInput value={rating} onChange={setRating} />
         <label className="fld">Ceritakan pengalamanmu (opsional)
           <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={500} rows={4}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../../lib/api.js';
-import { addDays, dLabel, rp, timeRange, todayWib } from '../../lib/format.js';
+import { courtLabel, addDays, dLabel, rp, timeRange, todayWib } from '../../lib/format.js';
 import { Loadable, Modal, StatusChip, useLoad, useToast } from '../../components/ui.jsx';
 
 /** Grid jadwal: klik slot kosong = walk-in, klik booking = detail. Dipakai di Dasbor & Jadwal. */
@@ -36,7 +36,7 @@ export function ScheduleGrid({ onChange }) {
             if (b) {
               const span = Math.min(b.start_hour + b.duration, d.close_hour) - h;
               const cls = b.status === 'hold' ? 'hold' : b.source === 'walkin' ? 'walk' : b.paid_amount < b.total ? 'dp' : 'lunas';
-              out.push(<button key={h} className={`c ${cls}`} style={{ gridColumn: `span ${span}` }} onClick={() => setDetail(b)}>{b.customer_name}{span > 1 && <><br /><span style={{ fontWeight: 500 }}>{timeRange(b)}</span></>}{b.status === 'hold' && <><br /><span style={{ fontWeight: 500 }}>menunggu bayar</span></>}</button>);
+              out.push(<button key={h} className={`c ${cls}`} style={{ gridColumn: `span ${span}` }} onClick={() => setDetail(b)}>{b.checked_in_at && <span aria-label="sudah check-in">✓ </span>}{b.customer_name}{span > 1 && <><br /><span style={{ fontWeight: 500 }}>{timeRange(b)}</span></>}{b.status === 'hold' && <><br /><span style={{ fontWeight: 500 }}>menunggu bayar</span></>}</button>);
               h += span - 1;
             } else {
               out.push(<button key={h} className="c" disabled={past(h)} aria-label={`Lapangan ${c.name} jam ${h}.00 kosong, tambah walk-in`} onClick={() => setWalk({ court: c, hour: h, date: d.date, hours })}>{!past(h) && <span className="mute" style={{ fontWeight: 600 }}>+ walk-in</span>}</button>);
@@ -94,7 +94,8 @@ function Detail({ b, onClose, onDone }) {
     <Modal onClose={onClose} label="Detail booking">
       <h2 style={{ fontSize: 20 }}>{b.customer_name}</h2>
       <div className="kv"><span className="mute">Kode</span><b>{b.code}</b></div>
-      <div className="kv"><span className="mute">Jadwal</span><b>{dLabel(b.play_date)} · {timeRange(b)} · Lap. {b.court_name}</b></div>
+      <div className="kv"><span className="mute">Jadwal</span><b>{dLabel(b.play_date)} · {timeRange(b)} · {courtLabel(b.court_name)}</b></div>
+      <div className="kv"><span className="mute">Kedatangan</span><b>{b.checked_in_at ? `Sudah check-in ${new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }).format(new Date(b.checked_in_at))}` : 'Belum datang'}</b></div>
       <div className="kv"><span className="mute">Status</span><b><StatusChip b={b} /></b></div>
       <div className="kv"><span className="mute">Diterima</span><b>{rp(b.paid_amount)} dari {rp(b.total)}</b></div>
       {b.status === 'hold' && <span className="note">Pemain sedang membayar. Slot terbuka lagi kalau 10 menit lewat.</span>}

@@ -31,3 +31,6 @@ export const timeRange = (b) => {
 };
 
 export const dueNow = (b) => (b.pay_type === 'dp' ? Math.round(b.total / 2) : b.total);
+
+/** "Lapangan 1" tetap, "A" jadi "Lapangan A". */
+export const courtLabel = (n) => (/^lap/i.test(String(n || "")) ? n : `Lapangan ${n}`);
