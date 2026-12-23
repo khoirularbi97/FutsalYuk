@@ -20,6 +20,11 @@ import MitraPlan from './pages/mitra/Plan.jsx';
 import AdminSubscriptions from './pages/admin/Subscriptions.jsx';
 import { ProGate } from './components/ProGate.jsx';
 import Profile from './pages/Profile.jsx';
+import Landing from './pages/Landing.jsx';
+
+/** Aplikasi terpasang (APK/desktop/PWA dari layar utama) langsung ke login, bukan ke landing page. */
+const appShell = () => Boolean(window.Capacitor?.isNativePlatform?.() || /Electron/.test(navigator.userAgent)
+  || window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone);
 import AdminReviews from './pages/admin/Reviews.jsx';
 import AdminOverview from './pages/admin/Overview.jsx';
 import AdminVerify from './pages/admin/Verify.jsx';
@@ -63,7 +68,7 @@ export default function App() {
   const { user } = useAuth();
   return (
     <Routes>
-      <Route path="/" element={<Navigate to={user ? HOME[user.role] : '/login'} replace />} />
+      <Route path="/" element={user ? <Navigate to={HOME[user.role]} replace /> : appShell() ? <Navigate to="/login" replace /> : <Landing />} />
       <Route path="/login" element={user ? <Navigate to={HOME[user.role]} replace /> : <Login />} />
 
       <Route path="/app" element={<Guard role="pemain"><PlayerShell /></Guard>}>

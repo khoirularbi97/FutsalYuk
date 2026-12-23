@@ -91,6 +91,15 @@ Ikon lonceng ada di beranda & halaman Booking pemain, serta di sidebar dasbor mi
 
 Catatan: push butuh HTTPS. Di iPhone/iPad push hanya jalan setelah FutsalYuk dipasang ke Layar Utama (iOS 16.4+). Build native Android/iOS/desktop memakai lonceng di dalam aplikasi (push native butuh Firebase/APNs, bisa ditambahkan nanti). Tanpa kunci VAPID, lonceng tetap berfungsi. Pengingat main, ajakan ulasan, dan pengingat tutup kas dikirim oleh cron `/jobs/reminder` dan tidak akan terkirim dua kali.
 
+### Landing page
+
+Alamat utama (`/`) menampilkan landing page untuk pengunjung yang belum masuk; yang sudah masuk langsung diarahkan ke aplikasinya, dan aplikasi terpasang (APK, desktop, PWA layar utama) langsung membuka halaman login.
+
+- Isi: hero + tombol **Cari lapangan** / **Daftarkan lapanganmu**, statistik nyata (venue, lapangan, booking, rating), cara kerja 3 langkah, fitur pemain, venue pilihan (data asli), fitur mitra, tabel harga **Gratis vs Pro** (harga dari pengaturan admin), FAQ, tombol pasang PWA & unduh APK.
+- Tombol daftar membuka `/login?daftar=pemain` atau `/login?daftar=mitra` dengan peran sudah terpilih.
+- Data publik dari `GET /public/landing` (angka ringkas saja, di-cache 5 menit).
+- SEO & pratinjau link: judul/deskripsi, Open Graph, `public/og.jpg` (1200×630), `robots.txt`. Isi env **`VITE_SITE_URL`** (misal `https://futsalyuk.vercel.app`) saat build di Vercel supaya gambar pratinjau muncul di WhatsApp/Facebook.
+
 ### Paket mitra: Gratis / Pro (model pendapatan hybrid)
 
 Pendapatan platform = **biaya layanan per booking** (dibayar pemain) + **langganan Pro** (dibayar mitra, berulang).

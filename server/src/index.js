@@ -11,6 +11,7 @@ import mitra from './routes/mitra.js';
 import venues from './routes/venues.js';
 import webhooks from './routes/webhooks.js';
 import notifications from './routes/notifications.js';
+import publicRoutes from './routes/public.js';
 
 if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
   console.error('JWT_SECRET wajib diisi di production.');
@@ -50,6 +51,7 @@ app.use('/mitra', mitra);
 app.use('/admin', admin);
 app.use('/webhooks', webhooks);
 app.use('/notifications', notifications);
+app.use('/public', publicRoutes);
 app.use('/jobs', jobs);
 
 app.use((_req, res) => res.status(404).json({ error: 'Tidak ditemukan' }));

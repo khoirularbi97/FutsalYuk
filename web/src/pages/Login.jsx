@@ -10,10 +10,12 @@ const DEMO_ACCOUNTS = [['Pemain', 'arbi@futsalyuk.id'], ['Mitra', 'mitra@futsaly
 export default function Login() {
   const { login } = useAuth();
   const toast = useToast();
-  const [mode, setMode] = useState('in');
+  // /login?daftar=mitra atau ?daftar=pemain (dari landing page) langsung membuka form daftar.
+  const daftar = new URLSearchParams(window.location.search).get('daftar');
+  const [mode, setMode] = useState(daftar ? 'up' : 'in');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [f, setF] = useState({ login: '', password: '', name: '', contact: '', role: 'pemain' });
+  const [f, setF] = useState({ login: '', password: '', name: '', contact: '', role: daftar === 'mitra' ? 'mitra' : 'pemain' });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   async function submit(e, body, path) {
@@ -53,6 +55,9 @@ export default function Login() {
           {mode === 'up' && err && <span className="err" role="alert">{err}</span>}
           <button className="btn pri" disabled={busy}>{busy ? 'Memproses…' : 'Buat akun'}</button>
           <div className="lswap">Sudah punya akun? <button type="button" onClick={() => { setMode('in'); setErr(''); }}>Masuk</button></div>
+          {!(window.Capacitor?.isNativePlatform?.() || /Electron/.test(navigator.userAgent) || window.matchMedia?.('(display-mode: standalone)').matches) && (
+            <a href="/" className="small" style={{ textAlign: 'center', color: '#DCE7FF' }}>← Kenalan dulu dengan FutsalYuk</a>
+          )}
         </form>
 
         <form className={`lform in ${mode === 'in' ? '' : 'off'}`} onSubmit={signIn}>
@@ -74,6 +79,9 @@ export default function Login() {
           )}
           <div className="lswap">Belum punya akun? <button type="button" onClick={() => { setMode('up'); setErr(''); }}>Daftar</button></div>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><InstallButton /><ViewModeSwitch compact /></div>
+          {!(window.Capacitor?.isNativePlatform?.() || /Electron/.test(navigator.userAgent) || window.matchMedia?.('(display-mode: standalone)').matches) && (
+            <a href="/" className="small" style={{ textAlign: 'center', color: '#DCE7FF' }}>← Kenalan dulu dengan FutsalYuk</a>
+          )}
         </form>
 
         <div className="lpanel">

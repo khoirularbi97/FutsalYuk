@@ -4,6 +4,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
   plugins: [
+    // Alamat situs untuk pratinjau link (WhatsApp/Facebook butuh URL gambar lengkap). Isi VITE_SITE_URL saat build.
+    { name: 'site-url', transformIndexHtml: (html) => html.replaceAll('__SITE_URL__', (process.env.VITE_SITE_URL || '').replace(/\/$/, '')) },
     react(),
     VitePWA({
       // Build aplikasi native (Capacitor/Electron) tidak butuh service worker.
@@ -15,7 +17,7 @@ export default defineConfig({
         short_name: 'FutsalYuk',
         description: 'Cari lapangan futsal, pilih jam, dan bayar dari HP.',
         lang: 'id',
-        start_url: '/',
+        start_url: '/login',
         scope: '/',
         display: 'standalone',
         orientation: 'portrait',
