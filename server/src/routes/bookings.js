@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { syncPayment } from '../lib/payevents.js';
 import { query, tx } from '../db.js';
 import { auth } from '../lib/auth.js';
 import { cancelBooking, createBooking, dueNow, expireHolds, markPaid, refundFor, quote } from '../lib/bookings.js';
@@ -105,8 +106,13 @@ async function ownBooking(req) {
 }
 
 r.get('/:id', auth(), ah(async (req, res) => {
+  let b = await ownBooking(req);
+  // Halaman bayar memanggil ini tiap 5 detik: kalau webhook belum sampai, tanyakan status langsung ke penyedia.
+  if (b.status === 'hold' && b.payment_provider && b.payment_provider === (process.env.PAYMENT_PROVIDER || 'mock')) {
+    if (await syncPayment(b.code)) b = await ownBooking(req);
+  }
   await expireHolds();
-  const b = await ownBooking(req);
+  b = await ownBooking(req);
   res.json({ booking: b, payment: b.status === 'hold' ? paymentInfo(b) : null });
 }));
 

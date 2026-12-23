@@ -13,6 +13,7 @@ import { listPromos, promoInput, savePromo } from '../lib/promos.js';
 import { basePrice, dayPrices, loadPricing, ruleInput, ruleLabel } from '../lib/pricing.js';
 import { FREE_FEATURES, PRO_FEATURES, activateInvoice, invoiceCode, isPro, packages, planInfo, proPrice, requirePro } from '../lib/plan.js';
 import { provider } from '../payments/index.js';
+import { syncPayment } from '../lib/payevents.js';
 import { DOC_COLS, DOC_KINDS, apiBase, checklist, docUrl, dropFile, logEvent, maskAccount, publicDoc, storeDoc } from '../lib/permits.js';
 
 const later = (pr) => pr.catch((e) => console.error('[notify]', e.message));
@@ -761,6 +762,9 @@ r.get('/plan/invoices/:id', ah(async (req, res) => {
   const v = await myVenue(req);
   const { rows: [inv] } = await query(`SELECT * FROM plan_invoices WHERE id = $1 AND venue_id = $2`, [int(req.params.id, 'id'), v.id]);
   if (!inv) throw new HttpError(404, 'Tagihan tidak ditemukan');
+  if (inv.status === 'pending' && inv.provider === (process.env.PAYMENT_PROVIDER || 'mock') && await syncPayment(inv.code)) {
+    Object.assign(inv, (await query(`SELECT * FROM plan_invoices WHERE id = $1`, [inv.id])).rows[0]);
+  }
   if (inv.status === 'pending' && new Date(inv.expires_at) < new Date()) {
     await query(`UPDATE plan_invoices SET status = 'expired' WHERE id = $1 AND status = 'pending'`, [inv.id]);
     inv.status = 'expired';

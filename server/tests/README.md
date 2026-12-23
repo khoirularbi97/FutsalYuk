@@ -20,7 +20,7 @@ node tests/05-scan-checkin.mjs
 
 `API_URL` bisa diisi kalau API tidak berjalan di `http://127.0.0.1:3100`.
 
-`02-midtrans-storage.mjs` butuh server tiruan Midtrans dan S3: jalankan `npm i --no-save s3rver` sekali, lalu `node tests/fakes.mjs` (port 4100 dan 4569), lalu API dengan `PAYMENT_PROVIDER=midtrans MIDTRANS_SERVER_KEY=SB-test MIDTRANS_BASE_URL=http://127.0.0.1:4100` serta `S3_ENDPOINT=http://127.0.0.1:4569 S3_BUCKET=futsalyuk S3_ACCESS_KEY_ID=x S3_SECRET_ACCESS_KEY=x S3_REGION=us-east-1`.
+`02-midtrans-storage.mjs` butuh server tiruan Midtrans dan S3: jalankan `npm i --no-save s3rver` sekali, lalu `node tests/fakes.mjs` (port 4100 dan 4569), lalu API dengan `PAYMENT_PROVIDER=midtrans MIDTRANS_SERVER_KEY=SB-test MIDTRANS_BASE_URL=http://127.0.0.1:4100` serta `S3_ENDPOINT=http://127.0.0.1:4569 S3_BUCKET=futsalyuk-photos S3_ACCESS_KEY_ID=S3RVER S3_SECRET_ACCESS_KEY=S3RVER S3_REGION=us-east-1`.
 
 ## Daftar skrip
 

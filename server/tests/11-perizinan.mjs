@@ -50,14 +50,21 @@ r = await call('PUT', '/mitra/verification/bank', { bank_name: 'BCA', account_na
 ok(r.s === 200 && r.j.bank.account_masked === '•••• 7890' && !JSON.stringify(r.j).includes('1234567890'), 'rekening disimpan, ditampilkan tersamar ke mitra');
 await call('PATCH', '/mitra/venue', { lat: -6.25, lng: 107.05 }, N);
 ver = (await call('GET', '/mitra/verification', null, N)).j;
+if (ver.missing.some((m) => /foto venue/.test(m))) {  // object storage aktif: foto venue wajib
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  await call('POST', '/mitra/venue/photos/upload', png, N, { type: 'image/png' });
+  ver = (await call('GET', '/mitra/verification', null, N)).j;
+}
 ok(ver.missing.length === 0, 'kelengkapan terpenuhi');
 
 // --- tautan berkas
 let u = (await call('GET', '/mitra/verification/docs/ktp/url', null, N)).j.url;
 let f = await fetch(u);
 ok(f.status === 200 && f.headers.get('content-type') === 'image/jpeg' && /no-store/.test(f.headers.get('cache-control')) && (await f.arrayBuffer()).byteLength === jpg.length, 'mitra bisa membuka berkasnya lewat tautan sementara');
-ok((await fetch(u.replace(/sig=[^&]+/, 'sig=AAAA'))).status === 403, 'tanda tangan salah → 403');
-ok((await fetch(u.replace(/exp=\d+/, 'exp=1000'))).status === 403, 'tautan kedaluwarsa → 403');
+if (u.includes('/public/docs/')) {  // berkas di database: tautan HMAC buatan API
+  ok((await fetch(u.replace(/sig=[^&]+/, 'sig=AAAA'))).status === 403, 'tanda tangan salah → 403');
+  ok((await fetch(u.replace(/exp=\d+/, 'exp=1000'))).status === 403, 'tautan kedaluwarsa → 403');
+} else ok(/X-Amz-Expires=300/.test(u), 'berkas di bucket: presigned URL 5 menit');
 ok((await call('GET', '/admin/documents/1/url', null, N)).s === 403, 'mitra tidak bisa memakai endpoint admin');
 
 // --- ajukan

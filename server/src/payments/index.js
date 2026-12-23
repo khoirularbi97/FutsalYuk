@@ -93,10 +93,20 @@ const midtrans = {
   async parseWebhook(req) {
     const n = req.body || {};
     const expected = crypto.createHash('sha512').update(`${n.order_id}${n.status_code}${n.gross_amount}${MT_KEY}`).digest('hex');
-    if (!n.signature_key || !safeEqual(String(n.signature_key), expected)) throw new HttpError(401, 'Tanda tangan Midtrans tidak valid');
+    if (!n.signature_key || !safeEqual(String(n.signature_key), expected)) {
+      // Penyebab tersering: MIDTRANS_SERVER_KEY di server berbeda dengan akun/lingkungan yang membuat transaksi.
+      console.warn(`[webhook] tanda tangan Midtrans tidak cocok untuk order ${n.order_id} — cek MIDTRANS_SERVER_KEY`);
+      throw new HttpError(401, 'Tanda tangan Midtrans tidak valid');
+    }
     const { data } = await mt(`/v2/${encodeURIComponent(n.order_id)}/status`);
     const d = data.transaction_status ? data : n;
     return { providerRef: d.transaction_id || n.transaction_id, bookingCode: n.order_id, status: mtStatus(d), amount: Math.round(Number(d.gross_amount)), raw: n };
+  },
+  /** Cek status langsung (cadangan bila webhook tidak sampai). null = transaksi belum ada di Midtrans. */
+  async checkStatus(orderId) {
+    const { http, data } = await mt(`/v2/${encodeURIComponent(orderId)}/status`);
+    if (http >= 400 || !data.transaction_status) return null;
+    return { providerRef: data.transaction_id, bookingCode: orderId, status: mtStatus(data), amount: Math.round(Number(data.gross_amount)), raw: data };
   },
   async cancel(b) {
     await mt(`/v2/${encodeURIComponent(b.code)}/cancel`, { method: 'POST' }).catch(() => {});

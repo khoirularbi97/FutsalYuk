@@ -63,4 +63,14 @@ const pub = (await call('GET', '/venues')).j.venues.find((x) => x.id === v.id);
 ok(pub.photo_url && pub.photo_url.includes('X-Amz-Signature'), 'foto tampil di daftar venue pemain');
 const del = await call('DELETE', '/mitra/venue/photos/' + up.j.id, null, M);
 ok(del.s === 200 && (await fetch(up.j.url)).status === 404, 'hapus foto dari bucket');
+// 6. webhook tidak sampai: halaman bayar (GET tiap 5 detik) menanyakan status langsung ke Midtrans
+const bk3 = await call('POST', '/bookings', { court_id: court, date: d(4), start_hour: 15, duration: 1, pay_type: 'dp' }, P);
+let g3 = await call('GET', '/bookings/' + bk3.j.booking.id, null, P);
+ok(g3.j.booking.status === 'hold', 'tanpa pembayaran: tetap hold');
+await fetch(`${MT}/_set/${bk3.j.booking.code}/settlement`, { headers: { authorization: 'Basic ' + Buffer.from('SB-test:').toString('base64') } });
+await new Promise((x) => setTimeout(x, 10_500));  // cek langsung dibatasi 1x per 10 detik
+g3 = await call('GET', '/bookings/' + bk3.j.booking.id, null, P);
+ok(g3.j.booking.status === 'aktif' && g3.j.booking.paid_amount > 0, 'tanpa webhook: lunas terdeteksi lewat cek status');
+const hk = await hook(notif(bk3.j.booking.code, '200', g3.j.booking.paid_amount + g3.j.booking.service_fee + '.00', 'settlement'));
+ok(hk.s === 200, 'webhook yang datang belakangan tetap dibalas 200 (idempoten)');
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
