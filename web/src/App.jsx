@@ -31,6 +31,8 @@ import AdminOverview from './pages/admin/Overview.jsx';
 import AdminVerify from './pages/admin/Verify.jsx';
 import AdminVerifyDetail from './pages/admin/VerifyDetail.jsx';
 import MitraVerification from './pages/mitra/Verification.jsx';
+import MitraBalance from './pages/mitra/Balance.jsx';
+import AdminPayouts from './pages/admin/Payouts.jsx';
 import AdminTransactions from './pages/admin/Transactions.jsx';
 import AdminDisputes from './pages/admin/Disputes.jsx';
 import AdminSettings from './pages/admin/Settings.jsx';
@@ -48,6 +50,7 @@ const MITRA_NAV = [
   { to: '/mitra/scan', label: 'Scan tiket', short: 'Scan', icon: NAV_ICON.scan, main: true, pro: true },
   { to: '/mitra/booking', label: 'Booking', icon: NAV_ICON.list, main: true },
   { to: '/mitra/kas', label: 'Rekap kas', short: 'Kas', icon: NAV_ICON.cash, pro: true },
+  { to: '/mitra/saldo', label: 'Saldo & penarikan', short: 'Saldo', icon: NAV_ICON.money },
   { to: '/mitra/venue', label: 'Venue & lapangan', short: 'Venue', icon: NAV_ICON.venue },
   { to: '/mitra/verifikasi', label: 'Verifikasi & dokumen', short: 'Verifikasi', icon: NAV_ICON.check },
   { to: '/mitra/tarif', label: 'Tarif sewa', short: 'Tarif', icon: NAV_ICON.money },
@@ -63,6 +66,7 @@ const ADMIN_NAV = [
   { to: '/admin/transaksi', label: 'Transaksi', icon: NAV_ICON.money, main: true },
   { to: '/admin/sengketa', label: 'Sengketa & refund', short: 'Sengketa', icon: NAV_ICON.alert, main: true },
   { to: '/admin/ulasan', label: 'Moderasi ulasan', short: 'Ulasan', icon: NAV_ICON.star },
+  { to: '/admin/pencairan', label: 'Pencairan dana', short: 'Pencairan', icon: NAV_ICON.cash },
   { to: '/admin/langganan', label: 'Langganan mitra', short: 'Langganan', icon: NAV_ICON.star2 },
   { to: '/admin/promo', label: 'Promo platform', short: 'Promo', icon: NAV_ICON.tag },
   { to: '/admin/pengaturan', label: 'Pengaturan', icon: NAV_ICON.gear },
@@ -95,6 +99,7 @@ export default function App() {
         <Route path="booking" element={<MitraBookings />} />
         <Route path="venue" element={<MitraVenue />} />
         <Route path="verifikasi" element={<MitraVerification />} />
+        <Route path="saldo" element={<MitraBalance />} />
         <Route path="ulasan" element={<MitraReviews />} />
         <Route path="promo" element={<ProGate feature="Promo venue" title="Promo venue" note="Promo yang sudah kamu buat sedang dijeda dan aktif lagi begitu Pro diperpanjang."><Promos base="/mitra/promos" /></ProGate>} />
         <Route path="paket" element={<MitraPlan />} />
@@ -113,6 +118,7 @@ export default function App() {
         <Route path="pengaturan" element={<AdminSettings />} />
         <Route path="promo" element={<Promos base="/admin/promos" platform />} />
         <Route path="langganan" element={<AdminSubscriptions />} />
+        <Route path="pencairan" element={<AdminPayouts />} />
         <Route path="bantuan" element={<Help />} />
         <Route path="profil" element={<Profile />} />
       </Route>

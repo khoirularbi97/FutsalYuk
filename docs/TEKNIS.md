@@ -56,7 +56,7 @@ cron-job.org · health, cleanup, reminder\
 API Express (Render) · Rute: auth, venues, bookings, mitra, · admin, webhooks, jobs, notifikasi · Harga, promo, jadwal, hak akses, · dan tiket diputuskan di sini\
 Midtrans · QRIS + webhook\
 Push browser · Web Push (VAPID)\
-PostgreSQL (Neon) · 21 tabel, transaksi ACID · anti jadwal ganda\
+PostgreSQL (Neon) · 22 tabel, transaksi ACID · anti jadwal ganda\
 Bucket foto · Neon Object Storage · URL bertanda tangan
 
 Aplikasi di perangkat hanya menampilkan data dan mengirim permintaan; semua keputusan yang bernilai uang atau hak akses (harga per jam, promo, kuota, jadwal, check-in, fitur Pro) dihitung ulang di API. Midtrans memanggil balik API lewat webhook setelah pemain membayar, dan cron-job.org memanggil API secara terjadwal untuk melepas slot dan mengirim pengingat.
@@ -87,11 +87,11 @@ Seluruh tumpukan memakai JavaScript (Node.js di server, React di klien) supaya s
 | Hosting | Vercel (frontend), Render (API), Neon (DB), cron-job.org | Semua punya paket gratis; deploy otomatis dari GitHub |
 | CI/CD | GitHub Actions | Build APK, IPA, dan installer desktop otomatis |
 
-Ukuran kode saat dokumen ini dibuat: sekitar 7.000 baris JavaScript/JSX, 21 tabel, dan 90 endpoint API.
+Ukuran kode saat dokumen ini dibuat: sekitar 7.000 baris JavaScript/JSX, 22 tabel, dan 96 endpoint API.
 
 ## 4. Desain database
 
-Database PostgreSQL berisi 21 tabel; skemanya ada di `server/db/schema.sql` dan dipasang dengan `npm run migrate` (aman dijalankan berulang karena memakai `IF NOT EXISTS`).
+Database PostgreSQL berisi 22 tabel; skemanya ada di `server/db/schema.sql` dan dipasang dengan `npm run migrate` (aman dijalankan berulang karena memakai `IF NOT EXISTS`).
 
 ![Relasi tabel inti](img/erd.png)
 
@@ -138,9 +138,10 @@ Setiap booking menyimpan satu baris `booking_slots` untuk setiap jam main. Indek
 | `price_rules` | Tarif per hari/jam | `court_id` kosong = semua lapangan, `days[]`, jam mulai–selesai, harga |
 | `promos` | Promo venue dan platform | `funded_by` mitra/platform, `code` unik (kosong = otomatis), persen/nominal, hari, jam, periode, kuota, batas per pemain |
 | `plan_invoices` | Tagihan langganan Pro | `code` PRO-… unik, bulan, nominal, status, periode berlaku |
+| `payouts` | Penarikan dana mitra | `kind` manual/mingguan, `amount` (dipotong dari saldo), `fee`, `net` (ditransfer), `status` diminta/dibayar/ditolak/dibatalkan, salinan rekening tujuan, `transfer_ref` |
 | `notifications` | Isi lonceng | `dedupe_key` unik per pengguna untuk mencegah notifikasi ganda |
 | `push_subscriptions` | Perangkat penerima Web Push | `endpoint` unik, kunci enkripsi |
-| `settings` | Pengaturan platform | `service_fee`, `pro_price_month` |
+| `settings` | Pengaturan platform | `service_fee`, `pro_price_month`, `payout_fee`, `payout_min` |
 
 ## 5. Alur proses utama
 
@@ -214,7 +215,19 @@ Status venue: `draf` → `pending` (diajukan, dokumen terkunci) → `diminta` (p
 5. Saat venue aktif, mitra tetap bisa mengunggah dokumen tambahan atau mengganti rekening. Ganti rekening membuat `verified = false` dan dokumen rekening kembali `menunggu`; venue tetap aktif.
 6. Setiap langkah ditulis ke `venue_events`, termasuk saat admin membuka berkas. `/jobs/cleanup` menghapus berkas KTP dan swafoto KTP 30 hari setelah keputusan akhir; status dokumen tetap tercatat.
 
-### 5.8 Notifikasi dan tugas terjadwal
+### 5.8 Saldo dan penarikan dana mitra
+
+Saldo tidak disimpan sebagai angka, tetapi dihitung dari booking setiap kali dibuka, sehingga selalu sama dengan data booking dan refund.
+
+1. **Masuk saldo**: bagian sewa yang dibayar online (DP atau lunas, tanpa biaya layanan) + potongan promo yang ditanggung platform. Booking batal: bagian online dikurangi refund. Uang walk-in dan sisa DP di kasir tidak masuk karena sudah dipegang mitra.
+2. **Tertahan** sampai H+1 setelah jam main selesai, lalu **tersedia**. Tersedia = dana lepas − penarikan berstatus diminta/dibayar; bisa minus bila refund datang setelah dana ditarik, dan kekurangannya terpotong dari pencairan berikutnya.
+3. **Pencairan mingguan**: `/jobs/reminder` pada Senin mulai 08.00 WIB membuat satu pencairan gratis per venue berisi seluruh saldo tersedia (minimal `payout_min`).
+4. **Tarik manual**: kapan saja, minimal Rp50.000, satu permintaan aktif per venue; gratis untuk Pro, `payout_fee` (Rp2.500) untuk paket Gratis. Venue dikunci `FOR UPDATE` saat membuat permintaan supaya saldo tidak ditarik dua kali.
+5. Hanya ke rekening yang **terverifikasi** dan venue **aktif**. Admin mentransfer lewat bank, lalu mencatat nomor referensi (`dibayar`) atau menolak dengan alasan (saldo kembali).
+
+Pembagian biaya mengikuti model freemium: pencairan rutin gratis untuk semua mitra (ditanggung dari biaya layanan), sedangkan kecepatan menarik kapan saja tanpa biaya menjadi nilai tambah paket Pro.
+
+### 5.9 Notifikasi dan tugas terjadwal
 
 - Peristiwa (bayar berhasil, booking baru, batal, ulasan, verifikasi, langganan) menulis baris `notifications`, lalu dikirim sebagai Web Push ke semua perangkat pengguna yang mengizinkan. Langganan push yang sudah tidak berlaku (404/410) dihapus otomatis.
 - `/jobs/reminder` mengirim pengingat 1–2 jam sebelum main, ajakan ulasan setelah main, pengingat tutup kas mulai pukul 22.00, dan pengingat paket 3 hari dan 1 hari sebelum berakhir. `dedupe_key` menjamin setiap pengingat terkirim sekali.
@@ -283,6 +296,8 @@ API berbentuk REST JSON di satu alamat (contoh `https://futsalyuk-api.onrender.c
 | GET / POST | `/mitra/plan`, `/mitra/plan/checkout`, `/mitra/plan/invoices/:id` | Status paket, beli Pro 1/3/12 bulan, cek tagihan |
 | GET | `/mitra/verification` | Status perizinan, dokumen per jenis, kekurangan, rekening (tersamar), riwayat |
 | POST / GET | `/mitra/verification/docs/:jenis`, `/mitra/verification/docs/:jenis/url` | Unggah berkas mentah (JPG/PNG/WebP/PDF, maks 4 MB); tautan lihat 5 menit |
+| GET | `/mitra/balance` | Saldo tertahan/tersedia/diproses/ditransfer, rincian per booking, riwayat penarikan |
+| POST | `/mitra/payouts`, `/mitra/payouts/:id/cancel` | Ajukan dan batalkan tarik dana |
 | PUT | `/mitra/verification/bank` | Isi atau ganti rekening pencairan |
 | POST | `/mitra/verification/submit` | Ajukan atau kirim perbaikan |
 
@@ -294,6 +309,8 @@ API berbentuk REST JSON di satu alamat (contoh `https://futsalyuk-api.onrender.c
 | GET | `/admin/venues`, `/admin/venues/:id/permit` | Antrean verifikasi; detail: dokumen, rekening lengkap, kekurangan, riwayat |
 | GET / POST | `/admin/documents/:id/url`, `/admin/documents/:id/review` | Buka berkas (tercatat); terima/tolak per dokumen |
 | POST | `/admin/venues/:id/:aksi` | Keputusan: `approve`, `request-fix`, `reject`, `suspend`, `unsuspend` |
+| GET / POST | `/admin/payouts?status=`, `/admin/payouts/:id/paid`, `/admin/payouts/:id/reject` | Antrean pencairan; tandai ditransfer (wajib nomor referensi) atau tolak |
+| GET | `/admin/venues/:id/balance` | Saldo satu venue |
 | GET | `/admin/transactions` | Booking terbaru semua venue |
 | GET / POST | `/admin/disputes`, `/admin/disputes/:id/resolve` | Sengketa dan refund |
 | GET / POST | `/admin/reviews`, `/admin/reviews/:id/:aksi` | Moderasi ulasan (aksi: `hide`, `show`) |
@@ -340,6 +357,8 @@ Semua keputusan yang menyangkut uang dan hak akses dibuat di server; aplikasi kl
 | Berkas berbahaya diunggah sebagai dokumen | Jenis berkas ditentukan dari isi (*magic bytes*), bukan dari `Content-Type` klien; `X-Content-Type-Options: nosniff` |
 | Nomor rekening terlihat orang lain | Rekening di tabel terpisah; mitra hanya melihat `•••• 1234`; nomor lengkap hanya untuk admin |
 | Venue disetujui tanpa pemeriksaan | Server menolak `approve` sebelum KTP dan foto rekening diterima; semua keputusan tercatat beserta admin pelakunya |
+| Saldo ditarik dua kali / melebihi hak | Saldo dihitung ulang dari booking di dalam transaksi yang mengunci baris venue; hanya satu tarik manual aktif; dana tertahan H+1 untuk refund |
+| Dana dikirim ke rekening yang salah | Hanya ke rekening terverifikasi; rekening disalin ke baris penarikan saat diajukan dan admin diberi peringatan bila rekening venue berubah sesudahnya |
 | Kas diubah setelah dihitung | Kas yang sudah ditutup mengunci transaksi tanggal itu (409) sampai dibuka kembali |
 
 Ketentuan operasional: berkas `.env` masuk `.gitignore`; kunci produksi hanya diisi di dasbor Render/Vercel; setiap rahasia dapat diganti tanpa mengubah kode (mengganti `TICKET_SECRET` membuat QR lama tidak sah, tetapi kode booking tetap bisa diketik kasir).
@@ -390,7 +409,7 @@ Kode ada di satu repositori GitHub (`khoirularbi97/FutsalYuk`) dengan tiga folde
 | --- | --- | --- | --- |
 | Menjaga API tetap bangun | `GET /health` | `*/10 6-23 * * *` | – |
 | Melepas slot yang tidak dibayar dan menghapus KTP yang sudah 30 hari | `POST /jobs/cleanup` | `*/10 6-23 * * *` | `x-cron-secret` |
-| Pengingat main, ajakan ulasan, pengingat tutup kas dan paket | `POST /jobs/reminder` | `*/15 6-22 * * *` | `x-cron-secret` |
+| Pengingat main, ajakan ulasan, pengingat tutup kas dan paket, pencairan mingguan (Senin) | `POST /jobs/reminder` | `*/15 6-22 * * *` | `x-cron-secret` |
 
 Render versi gratis tidur setelah 15 menit tanpa trafik, jadi cron dibatasi pada jam operasional untuk menghemat kuota. Pelepasan slot juga terjadi otomatis setiap kali jadwal dibaca, sehingga cron yang terlambat tidak menyebabkan jadwal ganda.
 
@@ -422,6 +441,7 @@ Setiap fitur diuji dengan skrip uji API (black-box, memanggil endpoint sungguhan
 | Promo, profil, edit venue | 48 | Kuota (hold ikut dihitung), batas per pemain, khusus booking pertama, kode venue lain ditolak, ganti kata sandi | 47 lulus, 1 gagal karena asumsi skrip (bukan cacat aplikasi) |
 | Tarif per lapangan dan per jam | 23 | Aturan bentrok ditolak, booking melintasi tarif malam, walk-in pakai tarif, booking lama tidak berubah | Lulus |
 | Perizinan mitra | 64 | Ajukan saat belum lengkap ditolak, berkas palsu ditolak, tautan kedaluwarsa/tanda tangan salah 403, dokumen terkunci saat ditinjau, setuju diblok sebelum dokumen diterima, perbaikan, lencana, ganti rekening, bekukan, hapus KTP otomatis, rekening tidak bocor di API publik | Lulus |
+| Saldo dan penarikan dana | 31 | Saldo = bagian online yang lewat H+1, walk-in tidak masuk, minimal & maksimal tarik, satu permintaan aktif, biaya Gratis vs Pro, tolak mengembalikan saldo, wajib nomor referensi, rekening belum terverifikasi dan venue beku ditahan, refund memotong saldo, pencairan mingguan | Lulus |
 | Paket Gratis/Pro | 38 | Fitur terkunci 402, webhook nominal salah, perpanjangan dihitung dari tanggal akhir, tarif kembali ke dasar saat Pro habis | Lulus |
 
 ### Uji browser (end-to-end)
@@ -449,7 +469,7 @@ Versi ini sudah lengkap untuk satu kota dengan puluhan venue; batasan terbesarny
 
 | Batasan saat ini | Dampak | Rencana |
 | --- | --- | --- |
-| Dana booking online masuk ke satu akun Midtrans platform, belum terbagi otomatis ke mitra | Pencairan ke mitra masih dilakukan manual sesuai saldo di dasbor | Split payment / payout (misal Midtrans Iris atau Xendit) dengan jadwal pencairan mingguan |
+| Dana booking masuk ke akun Midtrans platform; pencairan ke mitra sudah tercatat di aplikasi tetapi transfernya dilakukan admin lewat bank | Admin perlu mentransfer manual setiap Senin dan untuk permintaan manual | Hubungkan ke layanan payout penyedia pembayaran (misal Midtrans Iris) supaya tombol "Sudah ditransfer" diganti transfer otomatis |
 | Kasir memakai akun mitra yang sama; laporan per kasir dari nama “Kasir jaga” | Kasir bisa membuka menu tarif dan paket | Akun staf dengan peran kasir: hanya Scan, Jadwal, walk-in, dan Rekap kas |
 | Push hanya lewat Web Push | APK dan iOS native hanya punya lonceng di dalam aplikasi | Firebase Cloud Messaging (Android) dan APNs (iOS) |
 | Belum ada lupa kata sandi mandiri | Pengguna harus menghubungi admin | Atur ulang lewat kode OTP email atau WhatsApp |

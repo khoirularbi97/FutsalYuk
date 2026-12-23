@@ -28,7 +28,7 @@ Panduan ini untuk **pemilik atau pengelola lapangan**: mendaftarkan venue, menga
 
 ## 2. Mengenal dasbor
 
-Di HP, menu utama ada di **bar bawah**: **Dasbor**, **Jadwal**, **Scan**, **Booking**, dan **Lainnya**. Menu lain (Rekap kas, Venue & lapangan, Tarif sewa, Promo, Paket Pro, Ulasan, Profil akun, Panduan) ada di **Lainnya**, beserta tombol mode tampilan dan **Keluar**. Di laptop, semua menu ada di sidebar kiri.
+Di HP, menu utama ada di **bar bawah**: **Dasbor**, **Jadwal**, **Scan**, **Booking**, dan **Lainnya**. Menu lain (Rekap kas, Saldo & penarikan, Venue & lapangan, Verifikasi & dokumen, Tarif sewa, Promo, Paket Pro, Ulasan, Profil akun, Panduan) ada di **Lainnya**, beserta tombol mode tampilan dan **Keluar**. Di laptop, semua menu ada di sidebar kiri.
 
 ![Dasbor mitra](/panduan/img/m_dash.jpg)
 
@@ -145,11 +145,26 @@ Cara berlangganan:
 
 Kalau Pro habis, booking online tetap berjalan. Promo dan aturan tarif dijeda (datanya tetap tersimpan) dan aktif lagi saat Pro diperpanjang. Pengingat dikirim 3 hari dan 1 hari sebelum Pro berakhir.
 
-## 11. Notifikasi
+## 11. Saldo dan penarikan dana
+
+Menu **Saldo & penarikan** menampilkan uang hasil booking **online** (DP atau lunas lewat aplikasi). Uang walk-in dan sisa DP yang dibayar di kasir tidak masuk saldo karena sudah kamu pegang.
+
+- **Tertahan**: dana booking yang belum dimainkan, atau baru selesai dimainkan. Dana lepas **H+1 setelah jam main** (masa keluhan dan refund).
+- **Tersedia**: dana yang sudah lepas dan bisa ditarik.
+- Promo yang ditanggung FutsalYuk tetap dibayar penuh ke kamu; promo venue mengurangi pemasukanmu sendiri.
+
+Cara menarik dana:
+
+1. **Otomatis tiap Senin (gratis)**: seluruh saldo tersedia minimal Rp50.000 ditransfer tanpa perlu mengajukan.
+2. **Kapan saja**: tekan **Tarik dana**, isi nominal (minimal Rp50.000), lalu **Ajukan**. Diproses maksimal 1×24 jam kerja. Paket **Pro gratis**; paket Gratis dikenai biaya Rp2.500 per tarik.
+
+Syaratnya rekening pencairan sudah **diverifikasi** dan venue tidak dibekukan. Selama diproses, penarikan bisa dibatalkan. Setelah ditransfer, kamu mendapat notifikasi beserta nomor referensi bank. Refund yang terjadi setelah dana ditarik dipotong dari pencairan berikutnya.
+
+## 12. Notifikasi
 
 Lonceng di bagian atas menampilkan: booking baru, pembatalan oleh pemain, ulasan baru, status verifikasi venue, pengingat tutup kas (mulai pukul 22.00), dan pengingat paket. Tekan **Aktifkan** di panel lonceng supaya notifikasi muncul di HP walaupun aplikasi tertutup.
 
-## 12. Pertanyaan umum
+## 13. Pertanyaan umum
 
 **Jam yang sudah dipesan bisa dipesan orang lain?**
 Tidak. Sistem mengunci jam per lapangan sehingga tidak mungkin terjadi jadwal ganda, termasuk untuk booking lebih dari 1 jam.

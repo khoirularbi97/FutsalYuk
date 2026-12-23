@@ -133,6 +133,18 @@ export const events = {
     await notify(owner, { kind: 'plan', key: `planpaid:${inv.id}`, title: 'Paket Pro aktif', body: `Terima kasih! Pro ${inv.months} bulan aktif sampai ${tgl(inv.period_to)}.`, url: '/mitra/paket' });
     await notify(await adminIds(), { kind: 'plan', key: `planpaid:${inv.id}`, title: `Langganan Pro masuk ${rp(inv.amount)}`, body: `${inv.code} · ${inv.months} bulan`, url: '/admin/langganan' });
   },
+  async payoutRequested(venue, p) {
+    const rpx = (n) => `Rp${Number(n).toLocaleString('id-ID')}`;
+    await notify(await adminIds(), { kind: 'payout', title: p.kind === 'mingguan' ? `Pencairan mingguan: ${venue.name}` : `Permintaan tarik dana: ${venue.name}`, body: `Transfer ${rpx(p.net)} ke ${p.bank_name}`, url: '/admin/pencairan' });
+    if (p.kind === 'mingguan') await notify(venue.owner_id, { kind: 'payout', title: 'Pencairan mingguan diproses', body: `${rpx(p.net)} akan ditransfer ke ${p.bank_name} dalam 1×24 jam kerja.`, url: '/mitra/saldo' });
+  },
+  async payoutProcessed(p) {
+    const owner = await venueOwner(p.venue_id);
+    const rpx = (n) => `Rp${Number(n).toLocaleString('id-ID')}`;
+    await notify(owner, p.status === 'dibayar'
+      ? { kind: 'payout', title: `Dana ${rpx(p.net)} sudah ditransfer`, body: `${p.bank_name} · ref ${p.transfer_ref}`, url: '/mitra/saldo' }
+      : { kind: 'payout', title: 'Penarikan dana ditolak', body: `${p.note || ''} Saldo dikembalikan.`, url: '/mitra/saldo' });
+  },
   async venueStatus(venue, label) {
     const body = venue.status === 'aktif' ? `${venue.name} sudah tampil di aplikasi pemain.` : venue.docs_note || venue.name;
     await notify(venue.owner_id, { kind: 'venue_status', title: `Status venue: ${label}`, body, url: venue.status === 'aktif' ? '/mitra' : '/mitra/verifikasi' });

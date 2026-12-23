@@ -14,6 +14,7 @@ export const PRO_FEATURES = [
   'Rekap kas harian & tutup kas',
   'Promo venue (jam sepi, kode voucher)',
   'Tarif malam / akhir pekan / per jam',
+  'Tarik dana kapan saja tanpa biaya',
 ];
 export const FREE_FEATURES = [
   'Tampil di aplikasi FutsalYuk',
@@ -21,6 +22,7 @@ export const FREE_FEATURES = [
   'Jadwal, foto, fasilitas, lokasi',
   'Harga dasar per lapangan',
   'Ulasan & notifikasi',
+  'Pencairan dana mingguan otomatis (gratis)',
 ];
 
 export const isPro = (v, today = nowWib().date) => Boolean(v?.plan_until && v.plan_until >= today);

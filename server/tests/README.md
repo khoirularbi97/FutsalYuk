@@ -36,6 +36,7 @@ node tests/05-scan-checkin.mjs
 | `08-promo-profil.mjs` | Promo, kuota, profil akun, ganti kata sandi, edit venue |
 | `09-tarif.mjs` | Harga per lapangan, aturan hari/jam |
 | `10-paket-pro.mjs` | Paket Gratis/Pro, webhook langganan, pembatasan fitur |
+| `12-saldo-penarikan.mjs` | Saldo mitra, tarik dana manual/mingguan, biaya Gratis/Pro, proses admin |
 | `11-perizinan.mjs` | Dokumen mitra, rekening, ajukan/perbaikan/setuju/tolak/bekukan, lencana, hapus KTP otomatis |
 
 `_izin.mjs` adalah bantuan (bukan skrip uji) untuk membawa venue baru melewati alur perizinan sampai disetujui.

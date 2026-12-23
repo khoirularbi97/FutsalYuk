@@ -219,6 +219,38 @@ async function extras() {
     console.log('Perizinan contoh: 3 venue aktif (Garuda terverifikasi), Champion menunggu tinjauan, Gol perlu perbaikan.');
   }
 
+  // Saldo contoh (sekali saja): booking online 2 minggu terakhir yang sudah dimainkan, plus satu pencairan yang sudah ditransfer.
+  const { rows: po } = await pool.query(`SELECT count(*)::int AS n FROM payouts`);
+  if (po[0].n === 0) {
+    const { rows: vs } = await pool.query(`SELECT v.id, v.name, v.price_per_hour FROM venues v WHERE v.status = 'aktif' ORDER BY v.id`);
+    const who = ['Tim Bajaj', 'Rizky F.', 'PT Maju FC', 'Dimas A.', 'Kel. Kampus', 'FC Lembur'];
+    for (const [vi, v] of vs.entries()) {
+      const { rows: cs } = await pool.query(`SELECT id FROM courts WHERE venue_id = $1 ORDER BY sort_order LIMIT 1`, [v.id]);
+      if (!cs[0]) continue;
+      for (let k = 0; k < 9 - vi * 2; k++) {
+        const day = 2 + k;  // 2..10 hari lalu
+        const date = new Date(Date.now() + 7 * 3600_000 - day * 86400_000).toISOString().slice(0, 10);
+        const h = 18 + (k % 4);
+        const dp = k % 3 === 0;
+        const total = v.price_per_hour;
+        const { rows: [b] } = await pool.query(
+          `INSERT INTO bookings (code, user_id, customer_name, venue_id, court_id, play_date, start_hour, duration, rate, total,
+                                 pay_type, paid_amount, service_fee, source, status, paid_at, checked_in_at)
+           VALUES ($1,NULL,$2,$3,$4,$5,$6,1,$7,$7,$8,$7,5000,'app','aktif', $5::date - 1, $5::date + make_interval(hours => $6)) RETURNING id`,
+          [bookingCode(date), who[k % who.length], v.id, cs[0].id, date, h, total, dp ? 'dp' : 'lunas']);
+        await pool.query(`INSERT INTO booking_slots (booking_id, court_id, play_date, hour, active) VALUES ($1,$2,$3,$4,true)`, [b.id, cs[0].id, date, h]);
+      }
+    }
+    const { rows: g } = await pool.query(`SELECT v.id, a.bank_name, a.account_name, a.account_no FROM venues v JOIN venue_bank_accounts a ON a.venue_id = v.id WHERE v.name = 'Lapangan Garuda'`);
+    if (g[0]) {
+      await pool.query(
+        `INSERT INTO payouts (venue_id, kind, amount, fee, net, status, bank_name, account_name, account_no, transfer_ref, created_at, processed_at)
+         VALUES ($1,'mingguan',300000,0,300000,'dibayar',$2,$3,$4,'TRF-DEMO-0001', now() - interval '3 days', now() - interval '3 days')`,
+        [g[0].id, g[0].bank_name, g[0].account_name, g[0].account_no]);
+    }
+    console.log('Saldo contoh: booking online yang sudah dimainkan + 1 pencairan Garuda.');
+  }
+
   // Paket contoh: Garuda sudah berlangganan Pro; venue lain tetap memakai uji coba bawaan.
   const { rows: inv } = await pool.query(`SELECT count(*)::int AS n FROM plan_invoices`);
   if (inv[0].n === 0) {

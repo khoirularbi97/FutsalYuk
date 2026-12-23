@@ -1,8 +1,9 @@
 import { Router } from 'express';
+import { weeklyPayouts } from '../lib/payouts.js';
 import { DOC_KINDS, PURGE_DAYS, PURGE_KINDS, dropFile, logEvent } from '../lib/permits.js';
-import { query } from '../db.js';
+import { query, tx } from '../db.js';
 import { expireHolds } from '../lib/bookings.js';
-import { notify } from '../lib/notify.js';
+import { events, notify } from '../lib/notify.js';
 import { HttpError, ah, nowWib } from '../lib/util.js';
 
 /**
@@ -102,7 +103,10 @@ r.post('/reminder', ah(async (_req, res) => {
     })).length;
   }
 
-  res.json({ ok: true, reminded: due.rows.length, review_asked: asked, cash_close: cash, plan_notice: plan });
+  const weekly = await weeklyPayouts({ query }, tx);
+  for (const w of weekly) await events.payoutRequested(w.venue, w.payout).catch(() => {});
+
+  res.json({ ok: true, reminded: due.rows.length, review_asked: asked, cash_close: cash, plan_notice: plan, weekly_payouts: weekly.length });
 }));
 
 export default r;

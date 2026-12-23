@@ -14,6 +14,7 @@ import { basePrice, dayPrices, loadPricing, ruleInput, ruleLabel } from '../lib/
 import { FREE_FEATURES, PRO_FEATURES, activateInvoice, invoiceCode, isPro, packages, planInfo, proPrice, requirePro } from '../lib/plan.js';
 import { provider } from '../payments/index.js';
 import { syncPayment } from '../lib/payevents.js';
+import { balance, createPayout, entries, feeFor, publicPayout, settings as payoutSettings, HOLD_DAYS } from '../lib/payouts.js';
 import { DOC_COLS, DOC_KINDS, apiBase, checklist, docUrl, dropFile, logEvent, maskAccount, publicDoc, storeDoc } from '../lib/permits.js';
 
 const later = (pr) => pr.catch((e) => console.error('[notify]', e.message));
@@ -203,6 +204,39 @@ r.post('/verification/submit', ah(async (req, res) => {
   await logEvent({ query }, v.id, req.user.id, v.status === 'diminta' ? 'diajukan_ulang' : 'diajukan', null);
   later(events.venueRegistered(rows[0], v.status === 'diminta'));
   res.json({ venue: rows[0] });
+}));
+
+/* ---------- Saldo & penarikan dana ---------- */
+r.get('/balance', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const conf = await payoutSettings({ query });
+  const { rows: bank } = await query(`SELECT bank_name, account_name, account_no, verified FROM venue_bank_accounts WHERE venue_id = $1`, [v.id]);
+  const { rows: payouts } = await query(`SELECT * FROM payouts WHERE venue_id = $1 ORDER BY id DESC LIMIT 30`, [v.id]);
+  res.json({
+    ...(await balance({ query }, v.id)),
+    min: conf.min, fee: feeFor(v, 'manual', conf), fee_free: conf.fee, pro: isPro(v), hold_days: HOLD_DAYS,
+    venue_status: v.status,
+    bank: bank[0] ? { bank_name: bank[0].bank_name, account_name: bank[0].account_name, account_masked: maskAccount(bank[0].account_no), verified: bank[0].verified } : null,
+    entries: await entries({ query }, v.id),
+    payouts: payouts.map(publicPayout),
+  });
+}));
+
+r.post('/payouts', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const amount = int(req.body?.amount, 'Nominal', { min: 1, max: 1_000_000_000 });
+  const out = await tx((c) => createPayout(c, v.id, { kind: 'manual', amount, userId: req.user.id }));
+  later(events.payoutRequested(out.venue, out.payout));
+  res.status(201).json({ payout: publicPayout(out.payout) });
+}));
+
+r.post('/payouts/:id/cancel', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const { rows } = await query(
+    `UPDATE payouts SET status = 'dibatalkan', processed_at = now(), note = 'Dibatalkan mitra'
+      WHERE id = $1 AND venue_id = $2 AND status = 'diminta' AND kind = 'manual' RETURNING *`, [int(req.params.id, 'id'), v.id]);
+  if (!rows[0]) throw new HttpError(409, 'Penarikan ini sudah diproses atau tidak bisa dibatalkan');
+  res.json({ payout: publicPayout(rows[0]) });
 }));
 
 /* ---------- Lapangan (Lapangan 1, 2, 3, ...) ---------- */

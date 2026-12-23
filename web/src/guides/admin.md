@@ -4,7 +4,7 @@ Panduan ini untuk **SuperAdmin** (pengelola platform FutsalYuk): memverifikasi m
 
 ## 1. Menu admin
 
-Di HP, bar bawah berisi **Ringkasan**, **Verifikasi**, **Transaksi**, **Sengketa**, dan **Lainnya** (Moderasi ulasan, Langganan mitra, Promo platform, Pengaturan, Profil akun, Panduan, Keluar). Di laptop, semua menu ada di sidebar kiri.
+Di HP, bar bawah berisi **Ringkasan**, **Verifikasi**, **Transaksi**, **Sengketa**, dan **Lainnya** (Moderasi ulasan, Pencairan dana, Langganan mitra, Promo platform, Pengaturan, Profil akun, Panduan, Keluar). Di laptop, semua menu ada di sidebar kiri.
 
 ## 2. Ringkasan platform
 
@@ -63,7 +63,17 @@ Buka **Sengketa** untuk klaim pemain (misal lampu mati, pembayaran ganda, atau p
 
 **Lainnya → Promo platform**: promo yang potongannya **ditanggung FutsalYuk** dari biaya layanan, sehingga mitra tetap menerima harga penuh. Contoh: kode **MAINPERTAMA** khusus booking pertama. Pengaturannya sama dengan promo mitra (persen/nominal, hari, jam, periode, kuota, batas per pemain). Subsidi promo platform mengurangi pendapatan di Ringkasan.
 
-## 8. Langganan mitra
+## 8. Pencairan dana mitra
+
+Buka **Pencairan dana**. Tab **Perlu ditransfer** berisi permintaan tarik manual dan pencairan mingguan (dibuat otomatis setiap Senin pukul 08.00).
+
+1. Transfer jumlah di kolom **Transfer** ke rekening tujuan lewat bank. Nomor rekening lengkap hanya terlihat di sini.
+2. Tekan **Sudah ditransfer** dan isi **nomor referensi** dari bank. Mitra langsung mendapat notifikasi.
+3. Kalau ada masalah (misalnya nama rekening tidak cocok), tekan **Tolak** dan tulis alasannya; saldo mitra dikembalikan.
+
+Peringatan kuning muncul bila mitra mengganti rekening setelah mengajukan; cek dulu sebelum mentransfer. Kartu **Pendapatan biaya tarik** menjumlahkan biaya dari mitra paket Gratis. Biaya dan nominal minimal diatur di **Pengaturan**.
+
+## 9. Langganan mitra
 
 **Lainnya → Langganan mitra**:
 
@@ -75,7 +85,7 @@ Buka **Sengketa** untuk klaim pemain (misal lampu mati, pembayaran ganda, atau p
 
 ![Langganan mitra](/panduan/img/a_langganan.jpg)
 
-## 9. Pengaturan
+## 10. Pengaturan
 
 **Lainnya → Pengaturan**:
 
@@ -86,9 +96,10 @@ Buka **Sengketa** untuk klaim pemain (misal lampu mati, pembayaran ganda, atau p
 
 Perubahan berlaku untuk booking/tagihan berikutnya.
 
-## 10. Tugas rutin yang disarankan
+## 11. Tugas rutin yang disarankan
 
-- **Harian**: cek **Perlu tindakan** di Ringkasan (verifikasi dan sengketa terbuka).
+- **Harian**: cek **Perlu tindakan** di Ringkasan (verifikasi dan sengketa terbuka) dan tab **Perlu ditransfer** di Pencairan dana.
+- **Senin**: transfer semua pencairan mingguan.
 - **Mingguan**: tinjau ulasan baru, promo yang berjalan, dan mitra yang uji cobanya hampir habis.
 - **Bulanan**: catat GMV, take rate, dan pendapatan langganan untuk laporan.
 

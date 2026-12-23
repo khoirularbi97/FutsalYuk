@@ -8,6 +8,7 @@ import { auth } from '../lib/auth.js';
 import { HttpError, ah, int } from '../lib/util.js';
 import { BOOKING_SELECT } from './bookings.js';
 import { photoUrl } from '../lib/storage.js';
+import { balance } from '../lib/payouts.js';
 import { DOC_COLS, DOC_KINDS, apiBase, checklist, docUrl, logEvent, publicDoc, refreshBadge } from '../lib/permits.js';
 
 const r = Router();
@@ -64,6 +65,43 @@ r.get('/venues', ah(async (req, res) => {
     [status],
   );
   res.json({ venues: rows });
+}));
+
+/* ===== Penarikan dana mitra ===== */
+r.get('/payouts', ah(async (req, res) => {
+  const status = String(req.query.status || 'diminta');
+  const { rows } = await query(
+    `SELECT p.*, v.name AS venue_name, v.status AS venue_status, b.verified AS bank_verified,
+            (b.account_no = p.account_no) AS bank_same
+       FROM payouts p JOIN venues v ON v.id = p.venue_id LEFT JOIN venue_bank_accounts b ON b.venue_id = p.venue_id
+      WHERE ($1 = 'semua' OR p.status = $1) ORDER BY p.created_at ${status === 'diminta' ? 'ASC' : 'DESC'} LIMIT 200`, [status]);
+  const { rows: [t] } = await query(
+    `SELECT COALESCE(sum(net) FILTER (WHERE status = 'diminta'), 0)::bigint AS waiting,
+            count(*) FILTER (WHERE status = 'diminta')::int AS waiting_count,
+            COALESCE(sum(net) FILTER (WHERE status = 'dibayar'), 0)::bigint AS paid,
+            COALESCE(sum(fee) FILTER (WHERE status = 'dibayar'), 0)::bigint AS fees
+       FROM payouts`);
+  res.json({ payouts: rows, totals: { waiting: Number(t.waiting), waiting_count: t.waiting_count, paid: Number(t.paid), fees: Number(t.fees) } });
+}));
+
+r.get('/venues/:id/balance', ah(async (req, res) => {
+  res.json(await balance({ query }, int(req.params.id, 'id')));
+}));
+
+r.post('/payouts/:id/:action', ah(async (req, res) => {
+  const action = req.params.action;
+  if (!['paid', 'reject'].includes(action)) throw new HttpError(404, 'Aksi tidak dikenal');
+  const ref = String(req.body?.transfer_ref || '').trim().slice(0, 80);
+  const note = String(req.body?.note || '').trim().slice(0, 300) || null;
+  if (action === 'paid' && ref.length < 4) throw new HttpError(400, 'Isi nomor referensi transfer dari bank');
+  if (action === 'reject' && !note) throw new HttpError(400, 'Tulis alasan penolakan untuk mitra');
+  const { rows } = await query(
+    `UPDATE payouts SET status = $2, transfer_ref = $3, note = COALESCE($4, note), processed_by = $5, processed_at = now()
+      WHERE id = $1 AND status = 'diminta' RETURNING *`,
+    [int(req.params.id, 'id'), action === 'paid' ? 'dibayar' : 'ditolak', action === 'paid' ? ref : null, note, req.user.id]);
+  if (!rows[0]) throw new HttpError(409, 'Penarikan ini sudah diproses');
+  events.payoutProcessed(rows[0]).catch((e) => console.error('[notify]', e.message));
+  res.json({ payout: rows[0] });
 }));
 
 /* ===== Perizinan mitra ===== */
@@ -210,6 +248,8 @@ r.put('/settings', ah(async (req, res) => {
   };
   if (req.body?.service_fee !== undefined) await put('service_fee', int(req.body.service_fee, 'Biaya layanan', { min: 0, max: 100_000 }));
   if (req.body?.pro_price_month !== undefined) await put('pro_price_month', int(req.body.pro_price_month, 'Harga Pro', { min: 10_000, max: 5_000_000 }));
+  if (req.body?.payout_fee !== undefined) await put('payout_fee', int(req.body.payout_fee, 'Biaya tarik dana', { min: 0, max: 50_000 }));
+  if (req.body?.payout_min !== undefined) await put('payout_min', int(req.body.payout_min, 'Minimal tarik dana', { min: 10_000, max: 10_000_000 }));
   if (!Object.keys(out).length) throw new HttpError(400, 'Tidak ada pengaturan yang diubah');
   res.json(out);
 }));

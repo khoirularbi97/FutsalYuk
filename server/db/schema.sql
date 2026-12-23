@@ -339,3 +339,28 @@ CREATE TABLE IF NOT EXISTS venue_events (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS venue_events_venue ON venue_events (venue_id, created_at DESC);
+
+-- ===== Saldo & penarikan dana mitra =====
+-- Saldo tidak disimpan: dihitung dari booking online yang sudah dibayar (lihat src/lib/payouts.js),
+-- dikurangi penarikan yang diminta/dibayar. Tabel ini mencatat setiap penarikan.
+CREATE TABLE IF NOT EXISTS payouts (
+  id            SERIAL PRIMARY KEY,
+  venue_id      INT NOT NULL REFERENCES venues(id) ON DELETE CASCADE,
+  kind          TEXT NOT NULL CHECK (kind IN ('manual', 'mingguan')),
+  amount        INT NOT NULL CHECK (amount > 0),      -- dipotong dari saldo
+  fee           INT NOT NULL DEFAULT 0 CHECK (fee >= 0),
+  net           INT NOT NULL CHECK (net > 0),         -- yang ditransfer ke mitra
+  status        TEXT NOT NULL DEFAULT 'diminta' CHECK (status IN ('diminta', 'dibayar', 'ditolak', 'dibatalkan')),
+  bank_name     TEXT NOT NULL,
+  account_name  TEXT NOT NULL,
+  account_no    TEXT NOT NULL,
+  transfer_ref  TEXT,
+  note          TEXT,
+  requested_by  INT REFERENCES users(id) ON DELETE SET NULL,
+  processed_by  INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  processed_at  TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS payouts_venue ON payouts (venue_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS payouts_status ON payouts (status, created_at);
+INSERT INTO settings (key, value) VALUES ('payout_fee', '2500'), ('payout_min', '50000') ON CONFLICT (key) DO NOTHING;
