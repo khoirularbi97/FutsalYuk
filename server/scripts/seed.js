@@ -172,4 +172,18 @@ async function extras() {
        VALUES (NULL, 'platform', 'MAINPERTAMA', 'Booking pertama di FutsalYuk', 'amount', 20000, 1, 500, true)`);
     console.log('Promo contoh: jam sepi Garuda (otomatis), GARUDA2JAM, MAINPERTAMA.');
   }
+
+  // Paket contoh: Garuda sudah berlangganan Pro; venue lain tetap memakai uji coba bawaan.
+  const { rows: inv } = await pool.query(`SELECT count(*)::int AS n FROM plan_invoices`);
+  if (inv[0].n === 0) {
+    const { rows: g } = await pool.query(`SELECT id FROM venues WHERE name = 'Lapangan Garuda'`);
+    if (g[0]) {
+      await pool.query(
+        `INSERT INTO plan_invoices (venue_id, code, months, amount, status, provider, period_from, period_to, paid_at, note)
+         VALUES ($1, $2, 3, 267000, 'paid', 'manual', CURRENT_DATE - 10, CURRENT_DATE + 80, now() - interval '10 days', 'Data contoh')`,
+        [g[0].id, `PRO-${g[0].id}-SEED01`]);
+      await pool.query(`UPDATE venues SET plan_until = CURRENT_DATE + 80 WHERE id = $1`, [g[0].id]);
+    }
+    console.log('Paket contoh: Lapangan Garuda Pro 3 bulan.');
+  }
 }

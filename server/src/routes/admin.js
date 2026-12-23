@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { events } from '../lib/notify.js';
 import { listPromos, promoInput, savePromo } from '../lib/promos.js';
+import { activateInvoice, invoiceCode, planInfo, proPrice } from '../lib/plan.js';
+import { tx } from '../db.js';
 import { query } from '../db.js';
 import { auth } from '../lib/auth.js';
 import { HttpError, ah, int } from '../lib/util.js';
@@ -26,7 +28,9 @@ r.get('/stats', ah(async (_req, res) => {
       (COALESCE(sum(service_fee) FILTER (WHERE status = 'aktif' AND source = 'app'), 0)
         - COALESCE(sum(discount) FILTER (WHERE status = 'aktif' AND promo_funded_by = 'platform'), 0))::bigint AS platform_revenue,
       COALESCE(sum(discount) FILTER (WHERE status = 'aktif' AND promo_funded_by = 'platform'), 0)::bigint AS promo_subsidy,
-      (SELECT count(*)::int FROM disputes WHERE status = 'open')  AS disputes_open
+      (SELECT count(*)::int FROM disputes WHERE status = 'open')  AS disputes_open,
+      (SELECT COALESCE(sum(amount), 0)::bigint FROM plan_invoices WHERE status = 'paid') AS subscription_revenue,
+      (SELECT count(*)::int FROM venues WHERE plan_until >= (now() AT TIME ZONE 'Asia/Jakarta')::date AND EXISTS (SELECT 1 FROM plan_invoices i WHERE i.venue_id = venues.id AND i.status = 'paid')) AS venues_pro
     FROM bookings`);
   const per = await query(`
     SELECT v.id, v.name, count(b.id) FILTER (WHERE b.status = 'aktif')::int AS bookings,
@@ -39,7 +43,7 @@ r.get('/stats', ah(async (_req, res) => {
   const revenue = Number(s.platform_revenue);
   res.json({
     ...s, gmv: Number(s.gmv), gmv_app: gmvApp, gmv_walkin: Number(s.gmv_walkin),
-    platform_revenue: revenue, promo_subsidy: Number(s.promo_subsidy),
+    platform_revenue: revenue, promo_subsidy: Number(s.promo_subsidy), subscription_revenue: Number(s.subscription_revenue),
     // Take rate = pendapatan platform ÷ GMV aplikasi (walk-in tidak ikut karena tidak lewat platform)
     take_rate: gmvApp ? revenue / gmvApp : 0,
     per_venue: per.rows,
@@ -101,10 +105,54 @@ r.get('/settings', ah(async (_req, res) => {
 }));
 
 r.put('/settings', ah(async (req, res) => {
-  const fee = int(req.body?.service_fee, 'Biaya layanan', { min: 0, max: 100_000 });
-  await query(`INSERT INTO settings (key, value) VALUES ('service_fee', $1::jsonb)
-               ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(fee)]);
-  res.json({ service_fee: fee });
+  const out = {};
+  const put = async (key, v) => {
+    await query(`INSERT INTO settings (key, value) VALUES ($1, $2::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [key, JSON.stringify(v)]);
+    out[key] = v;
+  };
+  if (req.body?.service_fee !== undefined) await put('service_fee', int(req.body.service_fee, 'Biaya layanan', { min: 0, max: 100_000 }));
+  if (req.body?.pro_price_month !== undefined) await put('pro_price_month', int(req.body.pro_price_month, 'Harga Pro', { min: 10_000, max: 5_000_000 }));
+  if (!Object.keys(out).length) throw new HttpError(400, 'Tidak ada pengaturan yang diubah');
+  res.json(out);
+}));
+
+/* ===== Langganan Pro mitra ===== */
+r.get('/subscriptions', ah(async (_req, res) => {
+  const { rows: venues } = await query(
+    `SELECT v.id, v.name, v.area, v.status, v.plan_until, u.name AS owner_name,
+            EXISTS (SELECT 1 FROM plan_invoices i WHERE i.venue_id = v.id AND i.status = 'paid') AS paid_before
+       FROM venues v JOIN users u ON u.id = v.owner_id ORDER BY v.plan_until DESC NULLS LAST, v.name`);
+  const { rows: invoices } = await query(
+    `SELECT i.id, i.code, i.months, i.amount, i.status, i.provider, i.period_from, i.period_to, i.note, i.created_at, i.paid_at, v.name AS venue_name
+       FROM plan_invoices i JOIN venues v ON v.id = i.venue_id ORDER BY i.created_at DESC LIMIT 50`);
+  const { rows: [sum] } = await query(
+    `SELECT COALESCE(sum(amount), 0)::bigint AS total,
+            COALESCE(sum(amount) FILTER (WHERE (paid_at AT TIME ZONE 'Asia/Jakarta')::date >= date_trunc('month', (now() AT TIME ZONE 'Asia/Jakarta'))::date), 0)::bigint AS this_month
+       FROM plan_invoices WHERE status = 'paid'`);
+  const list = venues.map((v) => ({ ...v, ...planInfo(v, { paidBefore: v.paid_before }) }));
+  res.json({
+    venues: list, invoices, price_month: await proPrice({ query }),
+    revenue_total: Number(sum.total), revenue_month: Number(sum.this_month),
+    counts: { pro: list.filter((v) => v.status === 'pro').length, trial: list.filter((v) => v.status === 'trial').length, free: list.filter((v) => v.status === 'free').length },
+  });
+}));
+
+/** Perpanjang Pro manual (misal mitra bayar lewat transfer langsung, atau bonus). Tercatat sebagai tagihan 'manual'. */
+r.post('/subscriptions/:id/extend', ah(async (req, res) => {
+  const id = int(req.params.id, 'Venue');
+  const months = int(req.body?.months, 'Durasi', { min: 1, max: 24 });
+  const amount = int(req.body?.amount ?? 0, 'Nominal', { min: 0, max: 100_000_000 });
+  const note = req.body?.note ? String(req.body.note).slice(0, 200) : null;
+  const { rows: [v] } = await query(`SELECT id FROM venues WHERE id = $1`, [id]);
+  if (!v) throw new HttpError(404, 'Venue tidak ditemukan');
+  const out = await tx(async (c) => {
+    const { rows: [inv] } = await c.query(
+      `INSERT INTO plan_invoices (venue_id, code, months, amount, provider, note, created_by) VALUES ($1,$2,$3,$4,'manual',$5,$6) RETURNING id`,
+      [id, invoiceCode(id), months, amount, note, req.user.id]);
+    return activateInvoice(c, inv.id);
+  });
+  events.planActivated(out.invoice).catch(() => {});
+  res.status(201).json({ invoice: out.invoice, plan_until: out.venue.plan_until });
 }));
 
 r.get('/reviews', ah(async (_req, res) => {

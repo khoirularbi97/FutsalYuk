@@ -3,6 +3,7 @@ import { events } from '../lib/notify.js';
 import { query, tx } from '../db.js';
 import { dueNow, markPaid } from '../lib/bookings.js';
 import { ah } from '../lib/util.js';
+import { activateInvoice } from '../lib/plan.js';
 import { provider } from '../payments/index.js';
 
 const r = Router();
@@ -17,6 +18,27 @@ const r = Router();
 r.post('/payment', ah(async (req, res) => {
   const p = provider();
   const evt = await p.parseWebhook(req);
+
+  // Tagihan langganan Pro mitra (order_id diawali PRO-)
+  if (String(evt.bookingCode || '').startsWith('PRO-')) {
+    const { rows: [inv] } = await query(`SELECT * FROM plan_invoices WHERE code = $1`, [evt.bookingCode]);
+    if (!inv) return res.json({ ok: true, ignored: 'tagihan tidak ditemukan' });
+    if (evt.status === 'failed') {
+      await query(`UPDATE plan_invoices SET status = 'expired' WHERE id = $1 AND status = 'pending'`, [inv.id]);
+      return res.json({ ok: true, status: 'expired' });
+    }
+    if (evt.status !== 'paid') return res.json({ ok: true, status: evt.status });
+    if (evt.amount !== inv.amount) {
+      console.error(`Nominal langganan tidak cocok untuk ${inv.code}: ${evt.amount} vs ${inv.amount}`);
+      return res.json({ ok: true, status: 'amount_mismatch' });
+    }
+    // Tagihan yang sudah dibatalkan/kedaluwarsa tetapi tetap dibayar: aktifkan juga (uang sudah masuk).
+    if (inv.status !== 'pending' && inv.status !== 'paid') await query(`UPDATE plan_invoices SET status = 'pending' WHERE id = $1`, [inv.id]);
+    const out = await tx((c) => activateInvoice(c, inv.id, { providerRef: evt.providerRef }));
+    if (out.status === 'paid') events.planActivated(out.invoice).catch((e) => console.error('[notify]', e.message));
+    return res.json({ ok: true, status: out.status });
+  }
+
   const { rows } = await query(`SELECT * FROM bookings WHERE code = $1`, [evt.bookingCode]);
   const b = rows[0];
   if (!b) return res.json({ ok: true, ignored: 'booking tidak ditemukan' });

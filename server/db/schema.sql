@@ -265,3 +265,28 @@ CREATE TABLE IF NOT EXISTS price_rules (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS price_rules_venue ON price_rules (venue_id);
+
+-- ===== Paket mitra: Gratis / Pro (langganan bulanan) =====
+-- plan_until: Pro aktif selama tanggal ini >= hari ini. Venue baru otomatis dapat uji coba Pro 30 hari.
+ALTER TABLE venues ADD COLUMN IF NOT EXISTS plan_until DATE DEFAULT (CURRENT_DATE + 30);
+CREATE TABLE IF NOT EXISTS plan_invoices (
+  id           SERIAL PRIMARY KEY,
+  venue_id     INT NOT NULL REFERENCES venues(id) ON DELETE CASCADE,
+  code         TEXT NOT NULL UNIQUE,            -- dipakai sebagai order_id di penyedia pembayaran
+  months       INT NOT NULL CHECK (months BETWEEN 1 AND 24),
+  amount       INT NOT NULL CHECK (amount >= 0),
+  status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'cancelled', 'expired')),
+  provider     TEXT,                            -- mock | midtrans | manual
+  provider_ref TEXT,
+  qr_string    TEXT,
+  qr_url       TEXT,
+  expires_at   TIMESTAMPTZ,
+  period_from  DATE,
+  period_to    DATE,
+  note         TEXT,
+  created_by   INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  paid_at      TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS plan_invoices_venue ON plan_invoices (venue_id, created_at DESC);
+INSERT INTO settings (key, value) VALUES ('pro_price_month', '99000') ON CONFLICT (key) DO NOTHING;

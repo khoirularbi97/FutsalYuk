@@ -5,6 +5,7 @@ import { useAuth } from '../auth.jsx';
 import { Logo, Word } from './ui.jsx';
 import { ViewModeSwitch } from './ViewMode.jsx';
 import { NotificationBell } from './Notifications.jsx';
+import { usePlan } from '../lib/plan.js';
 
 /* Ikon menu dasbor (garis 2px, 22px). */
 const i = (d) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
@@ -22,6 +23,7 @@ export const NAV_ICON = {
   gear: i(<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>),
   more: i(<><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></>),
   out: i(<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" />),
+  star2: i(<path d="M12 2l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 14.4l-4.8 2.5.9-5.4-3.9-3.8 5.4-.8zM5 21h14" />),
   tag: i(<><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z" /><circle cx="8" cy="8" r="1.6" /></>),
   user: i(<><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>),
 };
@@ -37,6 +39,8 @@ export function DashShell({ nav, subtitle }) {
   const { user, logout } = useAuth();
   const loc = useLocation();
   const [more, setMore] = useState(false);
+  const plan = usePlan(nav.some((n) => n.pro)); // hanya dasbor mitra yang punya menu Pro
+  const locked = (n) => n.pro && plan && !plan.pro;
   useEffect(() => setMore(false), [loc.pathname]);
 
   const current = [...nav].sort((a, b) => b.to.length - a.to.length).find((n) => loc.pathname === n.to || loc.pathname.startsWith(n.to + '/')) || nav[0];
@@ -53,7 +57,7 @@ export function DashShell({ nav, subtitle }) {
           <span className="bellslot"><NotificationBell dark /></span>
         </div>
         <nav aria-label="Menu">
-          {nav.map((n) => <NavLink key={n.to} to={n.to} end><span className="ni">{n.icon}{n.label}</span></NavLink>)}
+          {nav.map((n) => <NavLink key={n.to} to={n.to} end><span className="ni">{n.icon}{n.label}{locked(n) && <span className="navpro">PRO</span>}</span></NavLink>)}
         </nav>
         <div className="out viewsw"><ViewModeSwitch compact /></div>
         <button className="btn sm" onClick={logout}>Keluar</button>
@@ -87,7 +91,7 @@ export function DashShell({ nav, subtitle }) {
             <div className="sheet-user"><b>{user?.name}</b><span className="mute small">{subtitle}</span></div>
             <div className="sheet-grid">
               {extras.map((n) => (
-                <NavLink key={n.to} to={n.to} end className="sheet-item">{n.icon}<span>{n.label}</span></NavLink>
+                <NavLink key={n.to} to={n.to} end className="sheet-item">{n.icon}<span>{n.label}</span>{locked(n) && <span className="navpro" style={{ margin: 0 }}>PRO</span>}</NavLink>
               ))}
             </div>
             <div className="sheet-row"><span className="mute small">Tampilan</span><ViewModeSwitch compact /></div>

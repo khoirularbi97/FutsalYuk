@@ -76,7 +76,9 @@ async function checkLimits(db, p, userId) {
 export async function pickPromo(db, ctx, { code, userId, lock = false } = {}) {
   const forUpdate = lock ? 'FOR UPDATE' : '';
   if (code) {
-    const { rows } = await db.query(`SELECT * FROM promos WHERE upper(code) = upper($1) ${forUpdate}`, [String(code).trim()]);
+    const { rows } = await db.query(
+      `SELECT p.* FROM promos p LEFT JOIN venues v ON v.id = p.venue_id
+        WHERE upper(p.code) = upper($1) AND (p.funded_by = 'platform' OR v.plan_until >= (now() AT TIME ZONE 'Asia/Jakarta')::date) ${forUpdate ? 'FOR UPDATE OF p' : ''}`, [String(code).trim()]);
     const p = rows[0];
     if (!p) throw new HttpError(400, 'Kode promo tidak ditemukan');
     const ev = evaluate(p, ctx);
@@ -85,7 +87,10 @@ export async function pickPromo(db, ctx, { code, userId, lock = false } = {}) {
     return { promo: p, discount: ev.discount };
   }
   const { rows } = await db.query(
-    `SELECT * FROM promos WHERE code IS NULL AND active AND (venue_id IS NULL OR venue_id = $1) ORDER BY id ${forUpdate}`, [ctx.venueId]);
+    `SELECT p.* FROM promos p LEFT JOIN venues v ON v.id = p.venue_id
+      WHERE p.code IS NULL AND p.active AND (p.venue_id IS NULL OR p.venue_id = $1)
+        AND (p.funded_by = 'platform' OR v.plan_until >= (now() AT TIME ZONE 'Asia/Jakarta')::date)
+      ORDER BY p.id ${forUpdate ? 'FOR UPDATE OF p' : ''}`, [ctx.venueId]);
   const cands = rows.map((p) => ({ promo: p, ...evaluate(p, ctx) })).filter((x) => x.discount).sort((a, b) => b.discount - a.discount);
   for (const c of cands) {
     try { await checkLimits(db, c.promo, userId); return { promo: c.promo, discount: c.discount }; } catch { /* coba promo berikutnya */ }

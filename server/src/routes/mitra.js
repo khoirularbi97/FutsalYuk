@@ -11,6 +11,8 @@ import { BOOKING_SELECT } from './bookings.js';
 import { events } from '../lib/notify.js';
 import { listPromos, promoInput, savePromo } from '../lib/promos.js';
 import { basePrice, dayPrices, loadPricing, ruleInput, ruleLabel } from '../lib/pricing.js';
+import { FREE_FEATURES, PRO_FEATURES, activateInvoice, invoiceCode, isPro, packages, planInfo, proPrice, requirePro } from '../lib/plan.js';
+import { provider } from '../payments/index.js';
 
 const later = (pr) => pr.catch((e) => console.error('[notify]', e.message));
 
@@ -34,7 +36,7 @@ r.get('/venue', ah(async (req, res) => {
   }
   const photos = await query(`SELECT id, object_key FROM venue_photos WHERE venue_id = $1 ORDER BY id`, [v.id]);
   res.json({
-    venue: { ...v, maps: mapsLinks(v) },
+    venue: { ...v, maps: mapsLinks(v), pro: isPro(v) },
     courts: courts.rows,
     facility_options: FACILITIES,
     photos: await Promise.all(photos.rows.map(async (p) => ({ id: p.id, url: await photoUrl(p.object_key) }))),
@@ -266,6 +268,7 @@ r.get('/bookings', ah(async (req, res) => {
 /** Pelanggan datang langsung (walk-in), dicatat lunas oleh kasir. */
 r.post('/bookings', ah(async (req, res) => {
   const v = await myVenue(req);
+  requirePro(v, 'Kasir walk-in');
   const { court_id, date, start_hour, duration = 1, name, payment, pay_later } = req.body || {};
   if (!isDate(date)) throw new HttpError(400, 'Tanggal tidak valid');
   const { rows } = await query(`SELECT id FROM courts WHERE id = $1 AND venue_id = $2`, [int(court_id, 'court_id'), v.id]);
@@ -353,6 +356,7 @@ async function bookingByCode(venueId, code) {
 /** Hasil scan/ketik kode → detail booking + penilaian. Belum mengubah apa pun. */
 r.post('/scan', ah(async (req, res) => {
   const v = await myVenue(req);
+  requirePro(v, 'Scan tiket');
   const { code, signed } = parseTicket(req.body?.text);
   await expireHolds();
   const b = await bookingByCode(v.id, code);
@@ -363,6 +367,7 @@ r.post('/scan', ah(async (req, res) => {
 /** Catat kedatangan. settle=true sekaligus menerima sisa bayar di kasir. Satu tiket hanya sekali. */
 r.post('/bookings/:id/checkin', ah(async (req, res) => {
   const v = await myVenue(req);
+  requirePro(v, 'Check-in');
   const id = int(req.params.id, 'id');
   const settle = req.body?.settle === true;
   const b = await tx(async (c) => {
@@ -418,7 +423,9 @@ async function pricingView(v) {
   return {
     price_per_hour: v.price_per_hour, open_hour: v.open_hour, close_hour: v.close_hour,
     courts: courts.map((c) => ({ ...c, effective: basePrice(p, c.id) })),
-    rules: p.rules.map((r) => ({ ...r, label: ruleLabel(r), court_name: courts.find((c) => c.id === r.court_id)?.name || null })),
+    pro: isPro(v),
+    rules: (await query(`SELECT * FROM price_rules WHERE venue_id = $1 ORDER BY id`, [v.id])).rows
+      .map((r) => ({ ...r, label: ruleLabel(r), court_name: courts.find((c) => c.id === r.court_id)?.name || null })),
   };
 }
 
@@ -450,6 +457,7 @@ async function ruleContext(v) {
 
 r.post('/pricing/rules', ah(async (req, res) => {
   const v = await myVenue(req);
+  requirePro(v, 'Aturan tarif');
   const { rows: n } = await query(`SELECT count(*)::int AS n FROM price_rules WHERE venue_id = $1`, [v.id]);
   if (n[0].n >= 40) throw new HttpError(400, 'Maksimal 40 aturan tarif');
   const r0 = ruleInput(req.body || {}, {}, await ruleContext(v));
@@ -460,6 +468,7 @@ r.post('/pricing/rules', ah(async (req, res) => {
 
 r.patch('/pricing/rules/:id', ah(async (req, res) => {
   const v = await myVenue(req);
+  requirePro(v, 'Aturan tarif');
   const { rows } = await query(`SELECT * FROM price_rules WHERE id = $1 AND venue_id = $2`, [int(req.params.id, 'id'), v.id]);
   if (!rows[0]) throw new HttpError(404, 'Aturan tidak ditemukan');
   const r0 = ruleInput(req.body || {}, rows[0], await ruleContext(v));
@@ -496,6 +505,7 @@ r.get('/promos', ah(async (req, res) => {
 
 r.post('/promos', ah(async (req, res) => {
   const v = await myVenue(req);
+  requirePro(v, 'Promo venue');
   const p = await savePromo({ query }, { venueId: v.id, fundedBy: 'mitra', userId: req.user.id, data: promoInput(req.body || {}) });
   res.status(201).json({ promo: p });
 }));
@@ -509,6 +519,7 @@ async function myPromo(req, v) {
 r.patch('/promos/:id', ah(async (req, res) => {
   const v = await myVenue(req);
   const cur = await myPromo(req, v);
+  if (!(Object.keys(req.body || {}).length === 1 && req.body.active === false)) requirePro(v, 'Promo venue');
   const p = await savePromo({ query }, { id: cur.id, data: promoInput(req.body || {}, cur) });
   res.json({ promo: p });
 }));
@@ -563,6 +574,7 @@ async function cashReport(c, v, date) {
 
 r.get('/cash', ah(async (req, res) => {
   const v = await myVenue(req);
+  requirePro(v, 'Rekap kas');
   const date = req.query.date ? String(req.query.date) : nowWib().date;
   if (!isDate(date)) throw new HttpError(400, 'Tanggal tidak valid');
   res.json(await cashReport({ query }, v, date));
@@ -571,6 +583,7 @@ r.get('/cash', ah(async (req, res) => {
 /** Tutup kas: hitung uang fisik, simpan selisih. Setelah ditutup, transaksi hari itu terkunci. */
 r.post('/cash/close', ah(async (req, res) => {
   const v = await myVenue(req);
+  requirePro(v, 'Tutup kas');
   const date = req.body?.date ? String(req.body.date) : nowWib().date;
   if (!isDate(date) || date > nowWib().date) throw new HttpError(400, 'Tanggal kas tidak valid');
   const opening = int(req.body?.opening_cash ?? 0, 'Modal awal', { min: 0, max: 100_000_000 });
@@ -602,6 +615,65 @@ r.delete('/cash/close', ah(async (req, res) => {
   const { rowCount } = await query(`DELETE FROM cash_closings WHERE venue_id = $1 AND biz_date = $2`, [v.id, date]);
   if (!rowCount) throw new HttpError(404, 'Kas tanggal ini belum ditutup');
   res.json({ ok: true });
+}));
+
+/* ===== Paket Gratis / Pro ===== */
+async function planView(v) {
+  const price = await proPrice({ query });
+  const { rows: invoices } = await query(`SELECT * FROM plan_invoices WHERE venue_id = $1 ORDER BY created_at DESC LIMIT 20`, [v.id]);
+  return {
+    ...planInfo(v, { paidBefore: invoices.some((i) => i.status === 'paid') }),
+    price_month: price, packages: packages(price), pro_features: PRO_FEATURES, free_features: FREE_FEATURES,
+    invoices: invoices.map(({ qr_string, ...i }) => ({ ...i, payable: i.status === 'pending' && new Date(i.expires_at) > new Date() })),
+  };
+}
+
+r.get('/plan', ah(async (req, res) => {
+  res.json(await planView(await myVenue(req)));
+}));
+
+/** Buat tagihan langganan Pro (QRIS, berlaku 60 menit). Tagihan lama yang belum dibayar dibatalkan. */
+r.post('/plan/checkout', ah(async (req, res) => {
+  const v = await myVenue(req);
+  if (v.status !== 'aktif') throw new HttpError(400, 'Venue harus sudah diverifikasi admin sebelum berlangganan Pro');
+  const months = int(req.body?.months, 'Durasi');
+  const pkg = packages(await proPrice({ query })).find((x) => x.months === months);
+  if (!pkg) throw new HttpError(400, 'Pilih paket 1, 3, atau 12 bulan');
+  const p = provider();
+  await query(`UPDATE plan_invoices SET status = 'cancelled' WHERE venue_id = $1 AND status = 'pending'`, [v.id]);
+  const code = invoiceCode(v.id);
+  const expires = new Date(Date.now() + 60 * 60_000);
+  const charge = await p.createCharge({
+    code, hold_expires_at: expires, customer_name: v.name, expiry_minutes: 60,
+    item_id: `pro-${months}m`, item_name: `FutsalYuk Pro ${pkg.label}`,
+  }, pkg.amount);
+  const { rows: [inv] } = await query(
+    `INSERT INTO plan_invoices (venue_id, code, months, amount, provider, provider_ref, qr_string, qr_url, expires_at, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+    [v.id, code, months, pkg.amount, charge.provider, charge.reference, charge.qr_string, charge.qr_url || null, expires, req.user.id]);
+  res.status(201).json({ invoice: inv, payment: { qr_string: charge.qr_string, qr_url: charge.qr_url || null, sandbox: Boolean(charge.sandbox), mock: p.name === 'mock' } });
+}));
+
+r.get('/plan/invoices/:id', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const { rows: [inv] } = await query(`SELECT * FROM plan_invoices WHERE id = $1 AND venue_id = $2`, [int(req.params.id, 'id'), v.id]);
+  if (!inv) throw new HttpError(404, 'Tagihan tidak ditemukan');
+  if (inv.status === 'pending' && new Date(inv.expires_at) < new Date()) {
+    await query(`UPDATE plan_invoices SET status = 'expired' WHERE id = $1 AND status = 'pending'`, [inv.id]);
+    inv.status = 'expired';
+  }
+  res.json({ invoice: inv, plan: planInfo((await myVenue(req)), { paidBefore: true }) });
+}));
+
+/** Mode demo (PAYMENT_PROVIDER=mock): anggap tagihan sudah dibayar. */
+r.post('/plan/invoices/:id/simulate', ah(async (req, res) => {
+  if ((process.env.PAYMENT_PROVIDER || 'mock') !== 'mock') throw new HttpError(404, 'Tidak tersedia');
+  const v = await myVenue(req);
+  const { rows: [inv] } = await query(`SELECT id FROM plan_invoices WHERE id = $1 AND venue_id = $2`, [int(req.params.id, 'id'), v.id]);
+  if (!inv) throw new HttpError(404, 'Tagihan tidak ditemukan');
+  const out = await tx((c) => activateInvoice(c, inv.id));
+  if (out.status === 'paid') later(events.planActivated(out.invoice));
+  res.json({ ok: true, status: out.status, plan_until: out.venue?.plan_until });
 }));
 
 r.get('/stats', ah(async (req, res) => {

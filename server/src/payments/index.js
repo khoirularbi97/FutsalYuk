@@ -71,8 +71,8 @@ const midtrans = {
         payment_type: 'qris',
         transaction_details: { order_id: b.code, gross_amount: amount },
         qris: { acquirer: 'gopay' },
-        custom_expiry: { expiry_duration: 10, unit: 'minute' },
-        item_details: [{ id: `court-${b.court_id}`, name: `Sewa lapangan ${b.duration} jam`.slice(0, 50), price: amount, quantity: 1 }],
+        custom_expiry: { expiry_duration: b.expiry_minutes || 10, unit: 'minute' },
+        item_details: [{ id: b.item_id || `court-${b.court_id}`, name: (b.item_name || `Sewa lapangan ${b.duration} jam`).slice(0, 50), price: amount, quantity: 1 }],
         customer_details: { first_name: String(b.customer_name || 'Pemain').slice(0, 50) },
       },
     });

@@ -57,7 +57,7 @@ app.use((_req, res) => res.status(404).json({ error: 'Tidak ditemukan' }));
 app.use((err, _req, res, _next) => {
   const status = err.status || 500;
   if (status >= 500) console.error(err);
-  res.status(status).json({ error: status >= 500 ? 'Terjadi kesalahan di server' : err.message });
+  res.status(status).json({ error: status >= 500 ? 'Terjadi kesalahan di server' : err.message, ...(status < 500 && typeof err.code === 'string' && /^[a-z_]+$/.test(err.code) ? { code: err.code } : {}) });
 });
 
 const port = Number(process.env.PORT) || 3000;

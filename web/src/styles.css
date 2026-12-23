@@ -286,3 +286,25 @@ body:has(.pbar) .toasts,body:has(.paybar) .toasts{bottom:calc(96px + env(safe-ar
 .weekgrid tbody th{text-align:right;white-space:nowrap}
 .weekgrid td{text-align:center;padding:7px 4px;border-radius:7px;font-weight:700;color:#fff}
 .slots button small{display:block;font-size:10px;font-weight:600;opacity:.8;margin-top:1px}
+/* ===== Paket Pro ===== */
+.probadge{display:inline-flex;align-items:center;font-size:10px;font-weight:800;letter-spacing:.5px;padding:3px 8px;border-radius:999px;background:linear-gradient(90deg,#FACC15,#C5F542);color:#0B1B3F;align-self:flex-start}
+.proups{gap:10px;border-color:rgba(197,245,66,.45)!important}
+.prolist{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.prolist li::before{content:'✓';color:var(--lime);font-weight:800;margin-right:8px}
+.planbar{display:flex;flex-direction:column;gap:2px;padding:12px 16px;border-radius:16px;text-decoration:none;color:#fff;font-size:13px}
+.planbar b{font-size:15px}
+.planbar.trial{background:linear-gradient(90deg,rgba(47,107,255,.55),rgba(34,195,230,.35));border:1px solid rgba(34,195,230,.5)}
+.planbar.free{background:rgba(250,204,21,.16);border:1px solid rgba(250,204,21,.5);color:#FDF1B2}
+.planhead.pro{border-color:rgba(74,222,128,.5)!important}
+.plancols{display:grid;grid-template-columns:1fr 1.25fr;gap:16px;align-items:start}
+@media(max-width:820px){.plancols{grid-template-columns:1fr}}
+.plancard{gap:12px}
+.plancard.pro{border:1px solid rgba(197,245,66,.55)!important;background:linear-gradient(160deg,rgba(47,107,255,.32),rgba(10,24,62,.55))!important}
+.pprice{font-size:28px;font-weight:800}.pprice span{font-size:14px;color:var(--mute);font-weight:600}
+.pkgs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pkgs button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px;min-height:76px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:#fff}
+.pkgs button span{font-size:13px;font-weight:700}.pkgs button small{font-size:11px;color:var(--lime);font-weight:700}
+.pkgs button[aria-pressed=true]{background:var(--blue);border-color:#fff}
+.qrbox{background:#fff;border-radius:16px;padding:12px;width:264px;height:264px;display:grid;place-items:center}
+.navpro{margin-left:auto;font-size:9px;font-weight:800;padding:2px 6px;border-radius:999px;background:rgba(250,204,21,.25);color:#FDE68A}
+.side nav a .ni{width:100%}

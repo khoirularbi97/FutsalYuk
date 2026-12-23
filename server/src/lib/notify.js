@@ -121,6 +121,11 @@ export const events = {
     const what = [before.name !== after.name && `nama "${before.name}" → "${after.name}"`, before.area !== after.area && `daerah ${before.area} → ${after.area}`].filter(Boolean).join(', ');
     await notify(await adminIds(), { kind: 'venue_renamed', title: `Mitra mengubah data venue`, body: `${what}.`, url: '/admin/verifikasi' });
   },
+  async planActivated(inv) {
+    const owner = await venueOwner(inv.venue_id);
+    await notify(owner, { kind: 'plan', key: `planpaid:${inv.id}`, title: 'Paket Pro aktif', body: `Terima kasih! Pro ${inv.months} bulan aktif sampai ${tgl(inv.period_to)}.`, url: '/mitra/paket' });
+    await notify(await adminIds(), { kind: 'plan', key: `planpaid:${inv.id}`, title: `Langganan Pro masuk ${rp(inv.amount)}`, body: `${inv.code} · ${inv.months} bulan`, url: '/admin/langganan' });
+  },
   async venueStatus(venue, label) {
     await notify(venue.owner_id, { kind: 'venue_status', title: `Status venue: ${label}`, body: venue.status === 'aktif' ? `${venue.name} sudah tampil di aplikasi pemain.` : venue.docs_note || venue.name, url: '/mitra' });
   },

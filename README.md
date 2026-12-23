@@ -91,6 +91,22 @@ Ikon lonceng ada di beranda & halaman Booking pemain, serta di sidebar dasbor mi
 
 Catatan: push butuh HTTPS. Di iPhone/iPad push hanya jalan setelah FutsalYuk dipasang ke Layar Utama (iOS 16.4+). Build native Android/iOS/desktop memakai lonceng di dalam aplikasi (push native butuh Firebase/APNs, bisa ditambahkan nanti). Tanpa kunci VAPID, lonceng tetap berfungsi. Pengingat main, ajakan ulasan, dan pengingat tutup kas dikirim oleh cron `/jobs/reminder` dan tidak akan terkirim dua kali.
 
+### Paket mitra: Gratis / Pro (model pendapatan hybrid)
+
+Pendapatan platform = **biaya layanan per booking** (dibayar pemain) + **langganan Pro** (dibayar mitra, berulang).
+
+| | Gratis | Pro (default Rp99.000/bulan) |
+|---|---|---|
+| Tampil di aplikasi, booking & pembayaran online, jadwal, foto, harga dasar, ulasan, notifikasi | ✓ | ✓ |
+| Kasir walk-in & bayar nanti, scan tiket & check-in, rekap & tutup kas | – | ✓ |
+| Promo venue, aturan tarif malam/akhir pekan | – | ✓ |
+
+- Venue baru otomatis mendapat **uji coba Pro 30 hari** (termasuk venue lama saat pertama kali `npm run migrate`).
+- Menu mitra **Paket Pro**: pilih 1 bulan, 3 bulan (hemat 10%), atau 12 bulan (bayar 10 bulan); bayar QRIS (Midtrans/mock), Pro aktif otomatis lewat webhook. Perpanjangan dihitung dari tanggal berakhir.
+- Saat Pro habis: booking online tetap jalan; fitur Pro terkunci (tanda **PRO** di menu); promo venue dan aturan tarif dijeda (data tetap ada, aktif lagi saat diperpanjang).
+- Pengingat otomatis lewat cron `/jobs/reminder`: 3 hari & 1 hari sebelum habis, dan sehari setelah habis.
+- Admin: menu **Langganan mitra** (pendapatan langganan, status tiap venue, perpanjang manual untuk transfer/bonus, riwayat tagihan); harga Pro diatur di **Pengaturan**; kartu "Langganan Pro mitra" di Ringkasan.
+
 ### Tarif sewa
 
 Menu mitra **Tarif sewa** (di HP: *Lainnya → Tarif*):
@@ -337,6 +353,8 @@ Build lokal (opsional): `cd web && npm run cap:android`, lalu buka folder `web/a
 | POST | `/mitra/scan` (cek tiket), `/mitra/bookings/:id/checkin` (`{ settle: true, payment }` untuk terima sisa bayar) | mitra |
 | DELETE | `/mitra/bookings/:id/checkin` (batalkan check-in, hari yang sama) | mitra |
 | GET | `/mitra/cash?date=` (rekap kas) | mitra |
+| GET/POST | `/mitra/plan`, `/mitra/plan/checkout` (`{ months: 1|3|12 }`), `/mitra/plan/invoices/:id` | mitra |
+| GET/POST | `/admin/subscriptions`, `/admin/subscriptions/:venueId/extend` | admin |
 | GET | `/mitra/pricing`, `/mitra/pricing/week?court_id=` | mitra |
 | PUT | `/mitra/pricing/base` (harga dasar venue & per lapangan) | mitra |
 | POST/PATCH/DELETE | `/mitra/pricing/rules` (aturan hari/jam) | mitra |

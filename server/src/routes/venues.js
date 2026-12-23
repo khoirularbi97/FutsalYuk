@@ -11,7 +11,9 @@ const r = Router();
 /** Promo otomatis (tanpa kode) yang masih berlaku untuk venue-venue ini, termasuk promo platform. */
 async function autoPromos(venueIds, today) {
   const { rows } = await query(
-    `SELECT * FROM promos p WHERE p.code IS NULL AND p.active AND (p.venue_id IS NULL OR p.venue_id = ANY($1::int[]))
+    `SELECT p.* FROM promos p LEFT JOIN venues v ON v.id = p.venue_id
+      WHERE p.code IS NULL AND p.active AND (p.venue_id IS NULL OR p.venue_id = ANY($1::int[]))
+        AND (p.funded_by = 'platform' OR v.plan_until >= $2)
         AND (p.valid_until IS NULL OR p.valid_until >= $2)
         AND (p.quota IS NULL OR (SELECT count(*) FROM bookings b WHERE b.promo_id = p.id AND b.status IN ('hold','aktif')) < p.quota)
         AND NOT p.new_users_only

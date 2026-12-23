@@ -17,7 +17,8 @@ export default function AdminOverview() {
               <div className="stat glass"><span className="mute small">Booking aktif</span><b>{s.bookings_active.toLocaleString('id-ID')}</b><span className="mute small">{s.bookings_app} aplikasi · {s.bookings_walkin} walk-in · {s.players} pemain</span></div>
               <div className="stat glass"><span className="mute small">GMV aplikasi</span><b>{rp(s.gmv_app)}</b><span className="mute small">Harga sewa {s.bookings_app} booking lewat aplikasi</span></div>
               <div className="stat glass"><span className="mute small">Transaksi walk-in</span><b>{rp(s.gmv_walkin)}</b><span className="mute small">{s.bookings_walkin} booking dicatat kasir mitra, di luar aplikasi</span></div>
-              <div className="stat glass hi"><span className="small" style={{ color: '#DCE7FF' }}>Pendapatan platform</span><b>{rp(s.platform_revenue)}</b><span className="small" style={{ color: '#DCE7FF' }}>Take rate {(s.take_rate * 100).toLocaleString('id-ID', { maximumFractionDigits: 1 })}% dari GMV aplikasi{s.promo_subsidy ? ` · sudah dikurangi subsidi promo ${rp(s.promo_subsidy)}` : ''}</span></div>
+              <div className="stat glass"><span className="mute small">Langganan Pro mitra</span><b>{rp(s.subscription_revenue)}</b><span className="mute small">{s.venues_pro} mitra Pro aktif · pendapatan berulang</span></div>
+              <div className="stat glass hi"><span className="small" style={{ color: '#DCE7FF' }}>Pendapatan dari transaksi</span><b>{rp(s.platform_revenue)}</b><span className="small" style={{ color: '#DCE7FF' }}>Take rate {(s.take_rate * 100).toLocaleString('id-ID', { maximumFractionDigits: 1 })}% dari GMV aplikasi{s.promo_subsidy ? ` · sudah dikurangi subsidi promo ${rp(s.promo_subsidy)}` : ''}</span></div>
             </div>
             <div className="cols">
               <div className="panel glass">

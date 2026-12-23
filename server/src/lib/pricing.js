@@ -1,4 +1,5 @@
 import { HttpError } from './util.js';
+import { isPro } from './plan.js';
 
 /**
  * Harga per jam main:
@@ -12,10 +13,11 @@ const dow = (date) => new Date(`${date}T00:00:00Z`).getUTCDay();
 export const DAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
 export async function loadPricing(db, venueId) {
-  const { rows: [v] } = await db.query(`SELECT id, price_per_hour, open_hour, close_hour FROM venues WHERE id = $1`, [venueId]);
+  const { rows: [v] } = await db.query(`SELECT id, price_per_hour, open_hour, close_hour, plan_until FROM venues WHERE id = $1`, [venueId]);
   if (!v) throw new HttpError(404, 'Venue tidak ditemukan');
   const { rows: courts } = await db.query(`SELECT id, price_per_hour FROM courts WHERE venue_id = $1`, [venueId]);
-  const { rows: rules } = await db.query(`SELECT * FROM price_rules WHERE venue_id = $1 ORDER BY id`, [venueId]);
+  // Aturan tarif (malam/akhir pekan) fitur Pro: kalau Pro habis, semua jam kembali ke harga dasar.
+  const { rows: rules } = isPro(v) ? await db.query(`SELECT * FROM price_rules WHERE venue_id = $1 ORDER BY id`, [venueId]) : { rows: [] };
   return { venue: v, courtBase: Object.fromEntries(courts.map((c) => [c.id, c.price_per_hour])), rules };
 }
 

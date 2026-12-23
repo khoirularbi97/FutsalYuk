@@ -1,3 +1,5 @@
+import { usePlan } from '../../lib/plan.js';
+import { ProUpsell } from '../../components/ProGate.jsx';
 import { PayModal, PaymentFields, getCashier, METHOD_LABEL } from '../../components/Payment.jsx';
 import { useState } from 'react';
 import { api } from '../../lib/api.js';
@@ -11,6 +13,7 @@ export function ScheduleGrid({ onChange }) {
   const state = useLoad(() => api(`/mitra/schedule?date=${date}`), [date]);
   const toast = useToast();
   const [walk, setWalk] = useState(null);
+  const plan = usePlan();
   const [detail, setDetail] = useState(null);
   const reload = () => { state.reload(); onChange?.(); };
 
@@ -54,7 +57,9 @@ export function ScheduleGrid({ onChange }) {
           </div>
         );
       }}</Loadable>
-      {walk && <WalkIn w={walk} onClose={() => setWalk(null)} onDone={(m) => { setWalk(null); reload(); toast(m); }} />}
+      {walk && (plan && !plan.pro
+        ? <Modal onClose={() => setWalk(null)} label="Fitur Pro"><ProUpsell feature="Kasir walk-in" compact note="Catat pelanggan yang datang langsung, terima tunai/QRIS, dan pantau di rekap kas." /><button className="btn" onClick={() => setWalk(null)}>Tutup</button></Modal>
+        : <WalkIn w={walk} onClose={() => setWalk(null)} onDone={(m) => { setWalk(null); reload(); toast(m); }} />)}
       {detail && <Detail b={detail} onClose={() => setDetail(null)} onDone={(m) => { setDetail(null); reload(); toast(m); }} />}
     </div>
   );

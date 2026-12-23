@@ -16,6 +16,9 @@ import MitraScan from './pages/mitra/Scan.jsx';
 import MitraCash from './pages/mitra/Cash.jsx';
 import Promos from './pages/Promos.jsx';
 import MitraPricing from './pages/mitra/Pricing.jsx';
+import MitraPlan from './pages/mitra/Plan.jsx';
+import AdminSubscriptions from './pages/admin/Subscriptions.jsx';
+import { ProGate } from './components/ProGate.jsx';
 import Profile from './pages/Profile.jsx';
 import AdminReviews from './pages/admin/Reviews.jsx';
 import AdminOverview from './pages/admin/Overview.jsx';
@@ -34,12 +37,13 @@ function Guard({ role, children }) {
 const MITRA_NAV = [
   { to: '/mitra', label: 'Dasbor', icon: NAV_ICON.dash, main: true },
   { to: '/mitra/jadwal', label: 'Jadwal', icon: NAV_ICON.cal, main: true },
-  { to: '/mitra/scan', label: 'Scan tiket', short: 'Scan', icon: NAV_ICON.scan, main: true },
+  { to: '/mitra/scan', label: 'Scan tiket', short: 'Scan', icon: NAV_ICON.scan, main: true, pro: true },
   { to: '/mitra/booking', label: 'Booking', icon: NAV_ICON.list, main: true },
-  { to: '/mitra/kas', label: 'Rekap kas', short: 'Kas', icon: NAV_ICON.cash },
+  { to: '/mitra/kas', label: 'Rekap kas', short: 'Kas', icon: NAV_ICON.cash, pro: true },
   { to: '/mitra/venue', label: 'Venue & lapangan', short: 'Venue', icon: NAV_ICON.venue },
   { to: '/mitra/tarif', label: 'Tarif sewa', short: 'Tarif', icon: NAV_ICON.money },
-  { to: '/mitra/promo', label: 'Promo', icon: NAV_ICON.tag },
+  { to: '/mitra/promo', label: 'Promo', icon: NAV_ICON.tag, pro: true },
+  { to: '/mitra/paket', label: 'Paket Pro', short: 'Paket', icon: NAV_ICON.star2 },
   { to: '/mitra/ulasan', label: 'Ulasan', icon: NAV_ICON.star },
   { to: '/mitra/profil', label: 'Profil akun', short: 'Profil', icon: NAV_ICON.user },
 ];
@@ -49,6 +53,7 @@ const ADMIN_NAV = [
   { to: '/admin/transaksi', label: 'Transaksi', icon: NAV_ICON.money, main: true },
   { to: '/admin/sengketa', label: 'Sengketa & refund', short: 'Sengketa', icon: NAV_ICON.alert, main: true },
   { to: '/admin/ulasan', label: 'Moderasi ulasan', short: 'Ulasan', icon: NAV_ICON.star },
+  { to: '/admin/langganan', label: 'Langganan mitra', short: 'Langganan', icon: NAV_ICON.star2 },
   { to: '/admin/promo', label: 'Promo platform', short: 'Promo', icon: NAV_ICON.tag },
   { to: '/admin/pengaturan', label: 'Pengaturan', icon: NAV_ICON.gear },
   { to: '/admin/profil', label: 'Profil akun', short: 'Profil', icon: NAV_ICON.user },
@@ -71,13 +76,14 @@ export default function App() {
 
       <Route path="/mitra" element={<Guard role="mitra"><DashShell nav={MITRA_NAV} subtitle="Mitra" /></Guard>}>
         <Route index element={<MitraDashboard />} />
-        <Route path="scan" element={<MitraScan />} />
-        <Route path="kas" element={<MitraCash />} />
+        <Route path="scan" element={<ProGate feature="Scan tiket & check-in" title="Scan tiket"><MitraScan /></ProGate>} />
+        <Route path="kas" element={<ProGate feature="Rekap kas" title="Rekap kas"><MitraCash /></ProGate>} />
         <Route path="jadwal" element={<MitraSchedule />} />
         <Route path="booking" element={<MitraBookings />} />
         <Route path="venue" element={<MitraVenue />} />
         <Route path="ulasan" element={<MitraReviews />} />
-        <Route path="promo" element={<Promos base="/mitra/promos" />} />
+        <Route path="promo" element={<ProGate feature="Promo venue" title="Promo venue" note="Promo yang sudah kamu buat sedang dijeda dan aktif lagi begitu Pro diperpanjang."><Promos base="/mitra/promos" /></ProGate>} />
+        <Route path="paket" element={<MitraPlan />} />
         <Route path="tarif" element={<MitraPricing />} />
         <Route path="profil" element={<Profile />} />
       </Route>
@@ -90,6 +96,7 @@ export default function App() {
         <Route path="ulasan" element={<AdminReviews />} />
         <Route path="pengaturan" element={<AdminSettings />} />
         <Route path="promo" element={<Promos base="/admin/promos" platform />} />
+        <Route path="langganan" element={<AdminSubscriptions />} />
         <Route path="profil" element={<Profile />} />
       </Route>
 

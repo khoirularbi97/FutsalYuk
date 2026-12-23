@@ -70,7 +70,21 @@ r.post('/reminder', ah(async (_req, res) => {
     }
   }
 
-  res.json({ ok: true, reminded: due.rows.length, review_asked: asked, cash_close: cash });
+  // 4) Paket Pro/uji coba hampir habis (3 hari & 1 hari sebelum) dan baru saja habis.
+  let plan = 0;
+  const soon = await query(
+    `SELECT v.id, v.owner_id, v.name, v.plan_until, (v.plan_until - $1::date) AS left_days FROM venues v
+      WHERE v.plan_until IS NOT NULL AND (v.plan_until - $1::date) IN (3, 1, -1)`, [date]);
+  for (const v of soon.rows) {
+    const left = Number(v.left_days);
+    plan += (await notify(v.owner_id, {
+      kind: 'plan', key: `planexp:${v.id}:${v.plan_until}:${left}`, url: '/mitra/paket',
+      title: left > 0 ? `Paket Pro berakhir ${left === 1 ? 'besok' : `dalam ${left} hari`}` : 'Paket Pro sudah berakhir',
+      body: left > 0 ? `${v.name}: perpanjang supaya kasir, scan tiket, rekap kas, promo, dan tarif malam tetap jalan.` : `${v.name} kembali ke paket Gratis. Promo venue & aturan tarif dijeda sampai Pro diperpanjang.`,
+    })).length;
+  }
+
+  res.json({ ok: true, reminded: due.rows.length, review_asked: asked, cash_close: cash, plan_notice: plan });
 }));
 
 export default r;

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { getSession, setSession } from './lib/api.js';
 import { forgetDevice } from './lib/push.js';
+import { clearPlan } from './lib/plan.js';
 
 const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
@@ -21,6 +22,7 @@ export function AuthProvider({ children }) {
       // Lepas langganan push perangkat ini dulu (butuh token), baru hapus sesi.
       await Promise.race([forgetDevice(), new Promise((r) => setTimeout(r, 1500))]);
       try { navigator.clearAppBadge?.(); } catch { /* abaikan */ }
+      clearPlan();
       setSession(null); setS(null);
     },
   };

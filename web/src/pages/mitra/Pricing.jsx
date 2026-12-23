@@ -1,3 +1,4 @@
+import { ProUpsell } from '../../components/ProGate.jsx';
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { rp } from '../../lib/format.js';
@@ -27,7 +28,8 @@ export default function MitraPricing() {
           <div className="cols">
             <BasePrices d={d} onSaved={() => { toast('Harga dasar disimpan.'); refresh(); }} />
             <div className="panel glass">
-              <div className="phd"><h2>Aturan harga</h2><button className="btn sm pri" onClick={() => setEdit({ name: '', court_id: '', days: [], start_hour: 18, end_hour: Math.min(24, d.close_hour), price: d.price_per_hour + 20000 })}>+ Aturan</button></div>
+              <div className="phd"><h2>Aturan harga {!d.pro && <span className="probadge" style={{ verticalAlign: 'middle' }}>PRO</span>}</h2><button className="btn sm pri" disabled={!d.pro} onClick={() => setEdit({ name: '', court_id: '', days: [], start_hour: 18, end_hour: Math.min(24, d.close_hour), price: d.price_per_hour + 20000 })}>+ Aturan</button></div>
+              {!d.pro && <ProUpsell feature="Aturan tarif" compact note={d.rules.length ? 'Aturan di bawah sedang dijeda: semua jam memakai harga dasar sampai Pro aktif lagi.' : 'Atur harga malam, akhir pekan, atau jam ramai yang berbeda.'} />}
               <span className="mute small">Untuk jam ramai, malam, atau akhir pekan. Aturan khusus satu lapangan menimpa aturan "semua lapangan". Jam di luar aturan memakai harga dasar.</span>
               {d.rules.length ? (
                 <div className="col" style={{ gap: 8 }}>
@@ -39,7 +41,7 @@ export default function MitraPricing() {
                       </div>
                       <b className="rprice">{rp(r.price)}<span className="mute small">/jam</span></b>
                       <div style={{ display: 'flex', gap: 6 }}>
-                        <button className="btn sm" onClick={() => setEdit({ ...r, court_id: r.court_id ?? '', days: r.days || [] })}>Ubah</button>
+                        <button className="btn sm" disabled={!d.pro} onClick={() => setEdit({ ...r, court_id: r.court_id ?? '', days: r.days || [] })}>Ubah</button>
                         <button className="btn sm red" aria-label={`Hapus aturan ${r.name}`} onClick={() => del(r)}>Hapus</button>
                       </div>
                     </div>

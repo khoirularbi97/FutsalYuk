@@ -4,6 +4,7 @@ import { dLabel, rp, todayWib } from '../../lib/format.js';
 import { Loadable, Spinner, useLoad } from '../../components/ui.jsx';
 import { ScheduleGrid } from './Schedule.jsx';
 import { BookingTable } from './Bookings.jsx';
+import { PlanBanner } from '../../components/ProGate.jsx';
 
 export default function MitraDashboard() {
   const venue = useLoad(() => api('/mitra/venue'), []);
@@ -40,6 +41,7 @@ function Active({ v }) {
   const refresh = () => { stats.reload(); recent.reload(); };
   return (
     <>
+      <PlanBanner />
       <div className="dhead">
         <div><h1>{v.name}</h1><span className="mute" style={{ fontSize: 13 }}>{dLabel(todayWib())} · {v.area}</span></div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><Link className="btn pri" to="/mitra/scan">Scan tiket</Link><Link className="btn" to="/mitra/jadwal">Kelola jadwal</Link></div>
