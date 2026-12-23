@@ -19,6 +19,8 @@ Express API (Render) ──► PostgreSQL (Neon)
 cron-job.org ──► /health (jaga Render tetap bangun), /jobs/cleanup, /jobs/reminder
 ```
 
+> **Dokumen teknis**: [`docs/TEKNIS.md`](docs/TEKNIS.md) (arsitektur, ERD, alur proses, referensi API, keamanan, deployment, pengujian). **Uji API**: [`server/tests/`](server/tests/README.md).
+
 ## Fitur
 
 **Pemain**

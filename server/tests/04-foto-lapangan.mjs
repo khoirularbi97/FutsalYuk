@@ -1,0 +1,26 @@
+import fs from 'node:fs';
+const B=(process.env.API_URL || 'http://127.0.0.1:3100'); let fails=0; const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) fails++;};
+const tok=async e=>(await (await fetch(B+'/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({login:e,password:'demo1234'})})).json()).token;
+const M=await tok('mitra@futsalyuk.id'), R=await tok('rudi@futsalyuk.id');
+const mv=await (await fetch(B+'/mitra/venue',{headers:{authorization:'Bearer '+M}})).json();
+const [c1,c2]=mv.courts;
+const up=(c,f,t=M,type='image/jpeg')=>fetch(`${B}/mitra/courts/${c}/photos/upload`,{method:'POST',headers:{authorization:'Bearer '+t,'content-type':type},body:fs.readFileSync(f)});
+ok((await up(c1.id,'/tmp/c0.jpg')).status===201,'upload foto Lapangan 1 (a)');
+ok((await up(c1.id,'/tmp/c2.jpg')).status===201,'upload foto Lapangan 1 (b)');
+ok((await up(c2.id,'/tmp/c1.jpg')).status===201,'upload foto Lapangan 2');
+ok((await up(c1.id,'/tmp/c0.jpg',R)).status===404,'mitra lain tidak bisa unggah ke lapangan ini');
+ok((await up(c1.id,'/tmp/c0.jpg',M,'text/plain')).status===400,'bukan gambar ditolak');
+const pub=await (await fetch(`${B}/venues/${mv.venue.id}`)).json();
+ok(pub.courts[0].photos.length===2 && pub.courts[1].photos.length===1 && pub.courts[2].photos.length===0,'foto per lapangan tampil di detail venue');
+ok((await fetch(pub.courts[0].photos[0])).status===200,'foto bisa dibuka');
+const mv2=await (await fetch(B+'/mitra/venue',{headers:{authorization:'Bearer '+M}})).json();
+const pid=mv2.courts[1].photos[0].id;
+const del=await fetch(`${B}/mitra/courts/${c2.id}/photos/${pid}`,{method:'DELETE',headers:{authorization:'Bearer '+M}});
+ok(del.status===200,'hapus foto lapangan');
+await up(c2.id,'/tmp/c1.jpg');
+for(let i=0;i<5;i++) await up(c1.id,'/tmp/c0.jpg');
+ok((await up(c1.id,'/tmp/c0.jpg')).status===400,'maksimal 6 foto per lapangan');
+// rapikan: sisakan 2 foto di lapangan 1
+const mv3=await (await fetch(B+'/mitra/venue',{headers:{authorization:'Bearer '+M}})).json();
+for(const p of mv3.courts[0].photos.slice(2)) await fetch(`${B}/mitra/courts/${c1.id}/photos/${p.id}`,{method:'DELETE',headers:{authorization:'Bearer '+M}});
+console.log(fails?fails+' FAILED':'ALL PASSED');
