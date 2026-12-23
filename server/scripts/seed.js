@@ -173,6 +173,52 @@ async function extras() {
     console.log('Promo contoh: jam sepi Garuda (otomatis), GARUDA2JAM, MAINPERTAMA.');
   }
 
+  // Perizinan contoh (sekali saja). Berkas demo bertanda "DATA FIKTIF"; disimpan di database.
+  const { rows: dc } = await pool.query(`SELECT count(*)::int AS n FROM venue_documents`);
+  if (dc[0].n === 0) {
+    const { readFile } = await import('node:fs/promises');
+    const img = async (k) => readFile(new URL(`./demo-docs/${k}.jpg`, import.meta.url));
+    const { rows: admins } = await pool.query(`SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1`);
+    const adm = admins[0]?.id || null;
+    const PLAN = {
+      'Lapangan Garuda':      { st: 'diterima', kinds: ['ktp', 'bank', 'nib', 'hak_tempat'], bank: ['BCA', 'Hendra Wijaya', '7310045123'], purge: ['ktp'] },
+      'Arena Bintang Futsal': { st: 'diterima', kinds: ['ktp', 'bank'], bank: ['Mandiri', 'Rudi Hartono', '1560007781234'] },
+      'Sinar Futsal Center':  { st: 'diterima', kinds: ['ktp', 'bank'], bank: ['BRI', 'Agus Prasetyo', '002101000123567'] },
+      'Champion Sport Hall':  { st: 'menunggu', kinds: ['ktp', 'bank', 'nib', 'hak_tempat'], bank: ['BNI', 'Budi Santoso', '0412558890'] },
+      'Gol Futsal Jababeka':  { st: 'menunggu', kinds: ['ktp', 'bank'], bank: ['BSI', 'Sri Lestari', '7123456780'], fix: { bank: 'Foto buram, nomor rekening tidak terbaca' } },
+    };
+    for (const [name, p] of Object.entries(PLAN)) {
+      const { rows } = await pool.query(`SELECT id, owner_id, status FROM venues WHERE name = $1`, [name]);
+      const v = rows[0];
+      if (!v) continue;
+      for (const k of p.kinds) {
+        const bad = p.fix?.[k];
+        const purged = p.purge?.includes(k);
+        await pool.query(
+          `INSERT INTO venue_documents (venue_id, kind, file_data, content_type, file_name, size, status, note, uploaded_at, reviewed_by, reviewed_at, purged_at)
+           VALUES ($1,$2,$3,'image/jpeg',$4,$5,$6,$7, now() - interval '3 days', $8, $9, $10)`,
+          [v.id, k, purged ? null : await img(k), `${k}.jpg`, (await img(k)).length, bad ? 'ditolak' : p.st, bad || null,
+           p.st === 'diterima' || bad ? adm : null, p.st === 'diterima' || bad ? new Date(Date.now() - 2 * 86400_000) : null,
+           purged ? new Date(Date.now() - 86400_000) : null]);
+      }
+      await pool.query(`INSERT INTO venue_bank_accounts (venue_id, bank_name, account_name, account_no, verified) VALUES ($1,$2,$3,$4,$5)`,
+        [v.id, ...p.bank, p.st === 'diterima']);
+      if (v.status === 'aktif') {
+        await pool.query(`UPDATE venues SET submitted_at = now() - interval '40 days', reviewed_at = now() - interval '38 days',
+          verified = $2 WHERE id = $1`, [v.id, p.kinds.includes('nib') && p.kinds.includes('hak_tempat')]);
+        await pool.query(`INSERT INTO venue_events (venue_id, actor_id, action, note, created_at) VALUES ($1,$2,'diajukan',NULL, now() - interval '40 days'), ($1,$3,'approve',NULL, now() - interval '38 days')`, [v.id, v.owner_id, adm]);
+      } else if (p.fix) {
+        const note = `Foto buku tabungan / mutasi rekening: ${p.fix.bank}`;
+        await pool.query(`UPDATE venues SET status = 'diminta', docs_note = $2, submitted_at = now() - interval '3 days', reviewed_at = now() - interval '2 days' WHERE id = $1`, [v.id, note]);
+        await pool.query(`INSERT INTO venue_events (venue_id, actor_id, action, note, created_at) VALUES ($1,$2,'diajukan',NULL, now() - interval '3 days'), ($1,$3,'request-fix',$4, now() - interval '2 days')`, [v.id, v.owner_id, adm, note]);
+      } else {
+        await pool.query(`UPDATE venues SET docs_note = NULL, submitted_at = now() - interval '52 hours' WHERE id = $1`, [v.id]);
+        await pool.query(`INSERT INTO venue_events (venue_id, actor_id, action, note, created_at) VALUES ($1,$2,'diajukan',NULL, now() - interval '52 hours')`, [v.id, v.owner_id]);
+      }
+    }
+    console.log('Perizinan contoh: 3 venue aktif (Garuda terverifikasi), Champion menunggu tinjauan, Gol perlu perbaikan.');
+  }
+
   // Paket contoh: Garuda sudah berlangganan Pro; venue lain tetap memakai uji coba bawaan.
   const { rows: inv } = await pool.query(`SELECT count(*)::int AS n FROM plan_invoices`);
   if (inv[0].n === 0) {

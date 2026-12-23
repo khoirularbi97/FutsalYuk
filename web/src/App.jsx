@@ -29,6 +29,8 @@ const appShell = () => Boolean(window.Capacitor?.isNativePlatform?.() || /Electr
 import AdminReviews from './pages/admin/Reviews.jsx';
 import AdminOverview from './pages/admin/Overview.jsx';
 import AdminVerify from './pages/admin/Verify.jsx';
+import AdminVerifyDetail from './pages/admin/VerifyDetail.jsx';
+import MitraVerification from './pages/mitra/Verification.jsx';
 import AdminTransactions from './pages/admin/Transactions.jsx';
 import AdminDisputes from './pages/admin/Disputes.jsx';
 import AdminSettings from './pages/admin/Settings.jsx';
@@ -47,6 +49,7 @@ const MITRA_NAV = [
   { to: '/mitra/booking', label: 'Booking', icon: NAV_ICON.list, main: true },
   { to: '/mitra/kas', label: 'Rekap kas', short: 'Kas', icon: NAV_ICON.cash, pro: true },
   { to: '/mitra/venue', label: 'Venue & lapangan', short: 'Venue', icon: NAV_ICON.venue },
+  { to: '/mitra/verifikasi', label: 'Verifikasi & dokumen', short: 'Verifikasi', icon: NAV_ICON.check },
   { to: '/mitra/tarif', label: 'Tarif sewa', short: 'Tarif', icon: NAV_ICON.money },
   { to: '/mitra/promo', label: 'Promo', icon: NAV_ICON.tag, pro: true },
   { to: '/mitra/paket', label: 'Paket Pro', short: 'Paket', icon: NAV_ICON.star2 },
@@ -91,6 +94,7 @@ export default function App() {
         <Route path="jadwal" element={<MitraSchedule />} />
         <Route path="booking" element={<MitraBookings />} />
         <Route path="venue" element={<MitraVenue />} />
+        <Route path="verifikasi" element={<MitraVerification />} />
         <Route path="ulasan" element={<MitraReviews />} />
         <Route path="promo" element={<ProGate feature="Promo venue" title="Promo venue" note="Promo yang sudah kamu buat sedang dijeda dan aktif lagi begitu Pro diperpanjang."><Promos base="/mitra/promos" /></ProGate>} />
         <Route path="paket" element={<MitraPlan />} />
@@ -102,6 +106,7 @@ export default function App() {
       <Route path="/admin" element={<Guard role="admin"><DashShell nav={ADMIN_NAV} subtitle="SuperAdmin" /></Guard>}>
         <Route index element={<AdminOverview />} />
         <Route path="verifikasi" element={<AdminVerify />} />
+        <Route path="verifikasi/:id" element={<AdminVerifyDetail />} />
         <Route path="transaksi" element={<AdminTransactions />} />
         <Route path="sengketa" element={<AdminDisputes />} />
         <Route path="ulasan" element={<AdminReviews />} />

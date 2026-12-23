@@ -56,7 +56,7 @@ cron-job.org · health, cleanup, reminder\
 API Express (Render) · Rute: auth, venues, bookings, mitra, · admin, webhooks, jobs, notifikasi · Harga, promo, jadwal, hak akses, · dan tiket diputuskan di sini\
 Midtrans · QRIS + webhook\
 Push browser · Web Push (VAPID)\
-PostgreSQL (Neon) · 18 tabel, transaksi ACID · anti jadwal ganda\
+PostgreSQL (Neon) · 21 tabel, transaksi ACID · anti jadwal ganda\
 Bucket foto · Neon Object Storage · URL bertanda tangan
 
 Aplikasi di perangkat hanya menampilkan data dan mengirim permintaan; semua keputusan yang bernilai uang atau hak akses (harga per jam, promo, kuota, jadwal, check-in, fitur Pro) dihitung ulang di API. Midtrans memanggil balik API lewat webhook setelah pemain membayar, dan cron-job.org memanggil API secara terjadwal untuk melepas slot dan mengirim pengingat.
@@ -87,11 +87,11 @@ Seluruh tumpukan memakai JavaScript (Node.js di server, React di klien) supaya s
 | Hosting | Vercel (frontend), Render (API), Neon (DB), cron-job.org | Semua punya paket gratis; deploy otomatis dari GitHub |
 | CI/CD | GitHub Actions | Build APK, IPA, dan installer desktop otomatis |
 
-Ukuran kode saat dokumen ini dibuat: sekitar 7.000 baris JavaScript/JSX, 18 tabel, dan 81 endpoint API.
+Ukuran kode saat dokumen ini dibuat: sekitar 7.000 baris JavaScript/JSX, 21 tabel, dan 90 endpoint API.
 
 ## 4. Desain database
 
-Database PostgreSQL berisi 18 tabel; skemanya ada di `server/db/schema.sql` dan dipasang dengan `npm run migrate` (aman dijalankan berulang karena memakai `IF NOT EXISTS`).
+Database PostgreSQL berisi 21 tabel; skemanya ada di `server/db/schema.sql` dan dipasang dengan `npm run migrate` (aman dijalankan berulang karena memakai `IF NOT EXISTS`).
 
 ![Relasi tabel inti](img/erd.png)
 
@@ -122,7 +122,10 @@ Setiap booking menyimpan satu baris `booking_slots` untuk setiap jam main. Indek
 | Tabel | Isi | Kolom dan aturan penting |
 | --- | --- | --- |
 | `users` | Akun semua peran | `role` pemain/mitra/admin; email dan nomor WhatsApp unik; `password_hash` bcrypt |
-| `venues` | Profil venue mitra | `owner_id`, `status` pending/diminta/aktif/ditolak, jam buka–tutup, fasilitas, koordinat, `price_per_hour`, `plan_until` (Pro aktif sampai) |
+| `venues` | Profil venue mitra | `owner_id`, `status` draf/pending/diminta/aktif/ditolak/dibekukan, `submitted_at`, `reviewed_at`, `verified` (lencana), jam buka–tutup, fasilitas, koordinat, `price_per_hour`, `plan_until` (Pro aktif sampai) |
+| `venue_documents` | Dokumen perizinan | Unik `(venue_id, kind)`: ktp, bank, nib, hak\_tempat, selfie\_ktp; berkas di bucket privat (`file_key`) atau `file_data`; `status` menunggu/diterima/ditolak + alasan; `purged_at` |
+| `venue_bank_accounts` | Rekening pencairan | Tabel terpisah supaya tidak ikut `SELECT v.*` di API publik; `verified` |
+| `venue_events` | Riwayat keputusan perizinan | Aksi, catatan, pelaku, waktu |
 | `courts` | Lapangan per venue | Permukaan, indoor, ukuran, urutan, `price_per_hour` opsional (kosong = ikut venue) |
 | `venue_photos`, `court_photos` | Foto di bucket | Kunci objek S3, urutan; maksimal 6 per lapangan |
 | `bookings` | Pesanan (online dan walk-in) | `code` unik FY-DDMM-XXXXXX, `status` hold/aktif/batal/expired, `source` app/walkin, `base_total`, `discount`, `total`, `paid_amount`, `service_fee`, `promo_id`, `checked_in_at`, `hold_expires_at` |
@@ -195,12 +198,23 @@ Webhook diproses idempoten: kalau Midtrans mengirim notifikasi yang sama dua kal
 
 ### 5.6 Langganan Pro
 
-1. Venue baru otomatis mendapat `plan_until` = hari ini + 30 hari (uji coba).
+1. Uji coba Pro 30 hari dihitung sejak venue **disetujui** (bukan sejak mendaftar), kecuali venue itu sudah pernah berlangganan.
 2. Mitra memilih 1, 3, atau 12 bulan; API membuat `plan_invoices` dengan kode `PRO-…` dan tagihan QRIS berlaku 60 menit (tagihan lama yang belum dibayar dibatalkan).
 3. Webhook dengan kode `PRO-` dan nominal yang cocok mengaktifkan tagihan sekali saja. Perpanjangan dihitung dari tanggal berakhir kalau Pro masih aktif, atau dari hari ini kalau sudah habis.
 4. Fitur Pro diperiksa di setiap rute terkait (402 `pro_required`); admin bisa memperpanjang manual untuk pembayaran transfer.
 
-### 5.7 Notifikasi dan tugas terjadwal
+### 5.7 Perizinan mitra
+
+Status venue: `draf` → `pending` (diajukan, dokumen terkunci) → `diminta` (perlu perbaikan) → `pending` lagi → `aktif` atau `ditolak`. Venue aktif bisa `dibekukan` dan diaktifkan kembali. Hanya venue `aktif` yang tampil dan bisa dibooking.
+
+1. Mitra mendaftar venue (draf), lalu mengunggah dokumen: wajib **KTP** dan **foto buku tabungan/mutasi**, disarankan **NIB**, **bukti hak tempat**, dan **swafoto dengan KTP**. Isi berkas diperiksa dari *magic bytes* (JPEG/PNG/WebP/PDF), maksimal 4 MB.
+2. **Ajukan** hanya bisa bila syarat lengkap: dokumen wajib ada dan tidak ditolak, data rekening terisi, titik lokasi, dan minimal satu foto venue (bila object storage aktif).
+3. Admin membuka berkas lewat tautan sementara 5 menit, lalu **menerima** atau **menolak per dokumen** dengan alasan. **Setujui** ditolak server sampai KTP dan foto rekening diterima. **Minta perbaikan** menggabungkan alasan dokumen yang ditolak menjadi catatan untuk mitra. **Tolak** dan **Bekukan** wajib beralasan.
+4. Lencana **Terverifikasi** (`venues.verified`) dihitung ulang setiap ada keputusan: venue aktif dan NIB + bukti hak tempat diterima.
+5. Saat venue aktif, mitra tetap bisa mengunggah dokumen tambahan atau mengganti rekening. Ganti rekening membuat `verified = false` dan dokumen rekening kembali `menunggu`; venue tetap aktif.
+6. Setiap langkah ditulis ke `venue_events`, termasuk saat admin membuka berkas. `/jobs/cleanup` menghapus berkas KTP dan swafoto KTP 30 hari setelah keputusan akhir; status dokumen tetap tercatat.
+
+### 5.8 Notifikasi dan tugas terjadwal
 
 - Peristiwa (bayar berhasil, booking baru, batal, ulasan, verifikasi, langganan) menulis baris `notifications`, lalu dikirim sebagai Web Push ke semua perangkat pengguna yang mengizinkan. Langganan push yang sudah tidak berlaku (404/410) dihapus otomatis.
 - `/jobs/reminder` mengirim pengingat 1–2 jam sebelum main, ajakan ulasan setelah main, pengingat tutup kas mulai pukul 22.00, dan pengingat paket 3 hari dan 1 hari sebelum berakhir. `dedupe_key` menjamin setiap pengingat terkirim sekali.
@@ -221,6 +235,7 @@ API berbentuk REST JSON di satu alamat (contoh `https://futsalyuk-api.onrender.c
 | GET | `/venues/:id` | Detail venue, lapangan + foto, fasilitas, tautan peta, rating, ulasan terbaru, promo otomatis |
 | GET | `/venues/:id/reviews?page=` | Ulasan bertingkat halaman |
 | GET | `/venues/:id/availability?date=` | Jam terisi per lapangan, harga per jam, jam promo |
+| GET | `/public/docs/:id?exp=&sig=` | Berkas dokumen yang disimpan di database, hanya lewat tautan bertanda tangan HMAC (5 menit) |
 | POST | `/webhooks/payment` | Notifikasi pembayaran Midtrans (booking dan tagihan Pro); diverifikasi tanda tangan |
 | POST | `/jobs/cleanup`, `/jobs/reminder` | Tugas terjadwal; wajib header `x-cron-secret` |
 
@@ -266,13 +281,19 @@ API berbentuk REST JSON di satu alamat (contoh `https://futsalyuk-api.onrender.c
 | GET / POST / PATCH / DELETE | `/mitra/promos` | Promo venue *(Pro untuk membuat/mengaktifkan)* |
 | GET / POST | `/mitra/reviews`, `/mitra/reviews/:id/reply` | Ulasan dan balasan |
 | GET / POST | `/mitra/plan`, `/mitra/plan/checkout`, `/mitra/plan/invoices/:id` | Status paket, beli Pro 1/3/12 bulan, cek tagihan |
+| GET | `/mitra/verification` | Status perizinan, dokumen per jenis, kekurangan, rekening (tersamar), riwayat |
+| POST / GET | `/mitra/verification/docs/:jenis`, `/mitra/verification/docs/:jenis/url` | Unggah berkas mentah (JPG/PNG/WebP/PDF, maks 4 MB); tautan lihat 5 menit |
+| PUT | `/mitra/verification/bank` | Isi atau ganti rekening pencairan |
+| POST | `/mitra/verification/submit` | Ajukan atau kirim perbaikan |
 
 ### Admin
 
 | Metode | Endpoint | Fungsi |
 | --- | --- | --- |
 | GET | `/admin/stats` | GMV aplikasi & walk-in, take rate, pendapatan transaksi & langganan |
-| GET / POST | `/admin/venues`, `/admin/venues/:id/:aksi` | Verifikasi mitra (aksi: `approve`, `reject`, `request-docs`) |
+| GET | `/admin/venues`, `/admin/venues/:id/permit` | Antrean verifikasi; detail: dokumen, rekening lengkap, kekurangan, riwayat |
+| GET / POST | `/admin/documents/:id/url`, `/admin/documents/:id/review` | Buka berkas (tercatat); terima/tolak per dokumen |
+| POST | `/admin/venues/:id/:aksi` | Keputusan: `approve`, `request-fix`, `reject`, `suspend`, `unsuspend` |
 | GET | `/admin/transactions` | Booking terbaru semua venue |
 | GET / POST | `/admin/disputes`, `/admin/disputes/:id/resolve` | Sengketa dan refund |
 | GET / POST | `/admin/reviews`, `/admin/reviews/:id/:aksi` | Moderasi ulasan (aksi: `hide`, `show`) |
@@ -315,6 +336,10 @@ Semua keputusan yang menyangkut uang dan hak akses dibuat di server; aplikasi kl
 | Serangan header umum | `helmet` (antara lain `X-Content-Type-Options`, `Referrer-Policy`) |
 | Kebocoran detail error | Error 500 hanya menampilkan pesan umum; detail ditulis ke log server |
 | Foto dibuka tanpa batas | Bucket boleh privat (foto dibaca lewat URL bertanda tangan berbatas waktu) atau publik lewat `S3_PUBLIC_URL`; unggahan hanya JPEG/PNG/WebP, maksimal 3 MB, maksimal 6 foto per lapangan |
+| Dokumen identitas bocor | Dokumen di bucket privat dengan URL bertanda tangan 5 menit (tidak pernah lewat `S3_PUBLIC_URL`) atau di database dengan tautan HMAC; `Cache-Control: no-store`; setiap pembukaan oleh admin dicatat; KTP dihapus otomatis 30 hari setelah keputusan |
+| Berkas berbahaya diunggah sebagai dokumen | Jenis berkas ditentukan dari isi (*magic bytes*), bukan dari `Content-Type` klien; `X-Content-Type-Options: nosniff` |
+| Nomor rekening terlihat orang lain | Rekening di tabel terpisah; mitra hanya melihat `•••• 1234`; nomor lengkap hanya untuk admin |
+| Venue disetujui tanpa pemeriksaan | Server menolak `approve` sebelum KTP dan foto rekening diterima; semua keputusan tercatat beserta admin pelakunya |
 | Kas diubah setelah dihitung | Kas yang sudah ditutup mengunci transaksi tanggal itu (409) sampai dibuka kembali |
 
 Ketentuan operasional: berkas `.env` masuk `.gitignore`; kunci produksi hanya diisi di dasbor Render/Vercel; setiap rahasia dapat diganti tanpa mengubah kode (mengganti `TICKET_SECRET` membuat QR lama tidak sah, tetapi kode booking tetap bisa diketik kasir).
@@ -364,7 +389,7 @@ Kode ada di satu repositori GitHub (`khoirularbi97/FutsalYuk`) dengan tiga folde
 | Tugas | Permintaan | Jadwal | Header |
 | --- | --- | --- | --- |
 | Menjaga API tetap bangun | `GET /health` | `*/10 6-23 * * *` | – |
-| Melepas slot yang tidak dibayar | `POST /jobs/cleanup` | `*/10 6-23 * * *` | `x-cron-secret` |
+| Melepas slot yang tidak dibayar dan menghapus KTP yang sudah 30 hari | `POST /jobs/cleanup` | `*/10 6-23 * * *` | `x-cron-secret` |
 | Pengingat main, ajakan ulasan, pengingat tutup kas dan paket | `POST /jobs/reminder` | `*/15 6-22 * * *` | `x-cron-secret` |
 
 Render versi gratis tidur setelah 15 menit tanpa trafik, jadi cron dibatasi pada jam operasional untuk menghemat kuota. Pelepasan slot juga terjadi otomatis setiap kali jadwal dibaca, sehingga cron yang terlambat tidak menyebabkan jadwal ganda.
@@ -396,19 +421,21 @@ Setiap fitur diuji dengan skrip uji API (black-box, memanggil endpoint sungguhan
 | Notifikasi dan Web Push | 20 | Tidak ada notifikasi ganda, pengingat cron sekali saja, tidak bisa membaca notifikasi orang lain | Lulus |
 | Promo, profil, edit venue | 48 | Kuota (hold ikut dihitung), batas per pemain, khusus booking pertama, kode venue lain ditolak, ganti kata sandi | 47 lulus, 1 gagal karena asumsi skrip (bukan cacat aplikasi) |
 | Tarif per lapangan dan per jam | 23 | Aturan bentrok ditolak, booking melintasi tarif malam, walk-in pakai tarif, booking lama tidak berubah | Lulus |
+| Perizinan mitra | 64 | Ajukan saat belum lengkap ditolak, berkas palsu ditolak, tautan kedaluwarsa/tanda tangan salah 403, dokumen terkunci saat ditinjau, setuju diblok sebelum dokumen diterima, perbaikan, lencana, ganti rekening, bekukan, hapus KTP otomatis, rekening tidak bocor di API publik | Lulus |
 | Paket Gratis/Pro | 38 | Fitur terkunci 402, webhook nominal salah, perpanjangan dihitung dari tanggal akhir, tarif kembali ke dasar saat Pro habis | Lulus |
 
 ### Uji browser (end-to-end)
 
 - Alur pemain: cari venue → pilih jam promo → kode promo ditolak lalu diterima → bayar → tiket → profil.
 - Alur kasir: scan QR dari kamera simulasi → terima sisa DP → check-in → batal check-in; walk-in tunai dengan kembalian; tutup kas dengan selisih.
+- Alur perizinan: admin melihat KTP, menolak foto rekening dengan alasan siap pakai, minta perbaikan → mitra mengunggah ulang dan mengirim perbaikan → admin menyetujui → lencana tampil di aplikasi pemain.
 - Alur mitra Gratis → beli Pro 12 bulan → fitur Scan terbuka; admin melihat pendapatan langganan.
 - Tampilan: mode HP/desktop, navigasi bawah, tombol Back dua kali (PWA terpasang), landing page tanpa geser samping, panduan per peran.
 - Semua alur di atas berjalan tanpa error JavaScript di halaman.
 
 ### Catatan regresi
 
-Sebagian kasus di skrip lama mengasumsikan harga penuh dan 2 lapangan di venue contoh. Setelah promo jam sepi dan lapangan ketiga ditambahkan ke data demo, kasus itu gagal karena nilai yang diharapkan berubah, bukan karena cacat. Skrip tersebut perlu diperbarui sebelum dipakai sebagai uji regresi otomatis.
+Sebagian kasus di skrip lama mengasumsikan harga penuh dan 2 lapangan di venue contoh. Setelah promo jam sepi dan lapangan ketiga ditambahkan ke data demo, kasus itu gagal karena nilai yang diharapkan berubah, bukan karena cacat. Skrip tersebut perlu diperbarui sebelum dipakai sebagai uji regresi otomatis. Skrip notifikasi juga bergantung pada jam: kasus "booking dalam 2 jam" hanya bisa lulus saat venue buka.
 
 ### Belum diuji
 

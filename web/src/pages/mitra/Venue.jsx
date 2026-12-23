@@ -19,7 +19,7 @@ function Register({ reload }) {
     e.preventDefault();
     try {
       await api('/mitra/venue', { method: 'POST', body: { ...f, price_per_hour: Number(f.price_per_hour), courts: f.courts.split(',').map((s) => s.trim()).filter(Boolean) } });
-      toast('Venue terdaftar. Menunggu verifikasi admin.');
+      toast('Venue tersimpan sebagai draf. Lengkapi lokasi & foto di sini, lalu unggah dokumen di menu Verifikasi.');
       reload();
     } catch (x) { setErr(x.message); }
   }

@@ -1,3 +1,4 @@
+import { approveVenue } from './_izin.mjs';
 import crypto from 'node:crypto';
 const B = (process.env.API_URL || 'http://127.0.0.1:3100');
 let fails = 0;
@@ -77,11 +78,11 @@ ok(forb.s === 403, 'mitra tidak bisa akses admin');
 const al = await call('POST', '/auth/login', { login: 'admin@futsalyuk.id', password: 'demo1234' });
 const A = al.j.token;
 const as = await call('GET', '/admin/stats', null, A);
-ok(as.s === 200 && as.j.venues_pending === 2, 'admin stats ' + JSON.stringify({ ...as.j, per_venue: undefined }));
+ok(as.s === 200 && as.j.venues_pending === 1, 'admin stats ' + JSON.stringify({ ...as.j, per_venue: undefined }));
 const pend = await call('GET', '/admin/venues?status=pending', null, A);
 const champ = pend.j.venues.find(v => v.name === 'Champion Sport Hall');
-const ap = await call('POST', `/admin/venues/${champ.id}/approve`, null, A);
-ok(ap.j.venue.status === 'aktif', 'approve venue');
+const ap = await approveVenue(A, champ.id);
+ok(ap.venue.status === 'aktif', 'approve venue (dokumen diperiksa dulu)');
 ok((await call('GET', '/venues')).j.venues.length === 4, 'venue baru tampil ke pemain');
 const fee = await call('PUT', '/admin/settings', { service_fee: 3000 }, A);
 ok(fee.j.service_fee === 3000, 'ubah biaya layanan');
@@ -101,7 +102,7 @@ ok(rem.s === 200, 'jobs reminder ' + JSON.stringify(rem.j));
 const rg = await call('POST', '/auth/register', { name: 'Baru', email: 'baru@x.id', password: 'rahasia123', role: 'mitra' });
 ok(rg.s === 201, 'register mitra');
 const nv = await call('POST', '/mitra/venue', { name: 'Venue Baru', area: 'Bekasi', price_per_hour: 90000, courts: ['A'] }, rg.j.token);
-ok(nv.s === 201 && nv.j.venue.status === 'pending', 'mitra daftar venue -> pending');
+ok(nv.s === 201 && nv.j.venue.status === 'draf', 'mitra daftar venue -> draf (belum diajukan)');
 // expiry: force hold expire
 const bk4 = await call('POST', '/bookings', { court_id: court, date: addDays(4), start_hour: 12, duration: 1, pay_type: 'lunas' }, P);
 console.log('HOLD_ID', bk4.j.booking.id);

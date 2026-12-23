@@ -7,6 +7,8 @@ import { query } from '../db.js';
 import { auth } from '../lib/auth.js';
 import { HttpError, ah, int } from '../lib/util.js';
 import { BOOKING_SELECT } from './bookings.js';
+import { photoUrl } from '../lib/storage.js';
+import { DOC_COLS, DOC_KINDS, apiBase, checklist, docUrl, logEvent, publicDoc, refreshBadge } from '../lib/permits.js';
 
 const r = Router();
 r.use(auth('admin'));
@@ -53,25 +55,121 @@ r.get('/stats', ah(async (_req, res) => {
 r.get('/venues', ah(async (req, res) => {
   const status = String(req.query.status || '');
   const { rows } = await query(
-    `SELECT v.*, u.name AS owner_name, u.phone AS owner_phone
+    `SELECT v.*, u.name AS owner_name, u.phone AS owner_phone,
+            (SELECT count(*)::int FROM venue_documents d WHERE d.venue_id = v.id AND d.status = 'menunggu') AS docs_waiting,
+            (SELECT count(*)::int FROM venue_documents d WHERE d.venue_id = v.id AND d.status = 'diterima') AS docs_ok,
+            (SELECT verified FROM venue_bank_accounts b WHERE b.venue_id = v.id) AS bank_verified
        FROM venues v LEFT JOIN users u ON u.id = v.owner_id
-      WHERE ($1 = '' OR v.status = $1) ORDER BY v.created_at DESC`,
+      WHERE ($1 = '' OR v.status = $1) ORDER BY v.submitted_at ASC NULLS LAST, v.created_at DESC`,
     [status],
   );
   res.json({ venues: rows });
 }));
 
-const ACTIONS = { approve: ['aktif', 'Disetujui'], reject: ['ditolak', 'Ditolak'], 'request-docs': ['diminta', 'Dokumen diminta'] };
+/* ===== Perizinan mitra ===== */
+const STATUS_LABEL = { aktif: 'Disetujui', ditolak: 'Ditolak', diminta: 'Perlu perbaikan', dibekukan: 'Dibekukan' };
+/** Aksi venue: [status asal yang boleh, status tujuan, catatan wajib?] */
+const ACTIONS = {
+  approve:      [['pending'], 'aktif', false],
+  'request-fix': [['pending'], 'diminta', false],
+  reject:       [['draf', 'pending', 'diminta'], 'ditolak', true],
+  suspend:      [['aktif'], 'dibekukan', true],
+  unsuspend:    [['dibekukan'], 'aktif', false],
+};
+ACTIONS['request-docs'] = ACTIONS['request-fix'];  // nama lama
+
+r.get('/venues/:id/permit', ah(async (req, res) => {
+  const id = int(req.params.id, 'id');
+  const { rows: vr } = await query(
+    `SELECT v.*, u.name AS owner_name, u.phone AS owner_phone, u.email AS owner_email
+       FROM venues v LEFT JOIN users u ON u.id = v.owner_id WHERE v.id = $1`, [id]);
+  const v = vr[0];
+  if (!v) throw new HttpError(404, 'Venue tidak ditemukan');
+  const { rows: docs } = await query(`SELECT ${DOC_COLS} FROM venue_documents WHERE venue_id = $1`, [id]);
+  const { rows: bank } = await query(`SELECT * FROM venue_bank_accounts WHERE venue_id = $1`, [id]);
+  const { rows: photos } = await query(`SELECT object_key FROM venue_photos WHERE venue_id = $1 ORDER BY id LIMIT 6`, [id]);
+  const { rows: history } = await query(
+    `SELECT e.action, e.note, e.created_at, u.name AS actor, u.role AS actor_role
+       FROM venue_events e LEFT JOIN users u ON u.id = e.actor_id WHERE e.venue_id = $1 ORDER BY e.id DESC LIMIT 100`, [id]);
+  const by = Object.fromEntries(docs.map((d) => [d.kind, d]));
+  res.json({
+    venue: v,
+    kinds: Object.entries(DOC_KINDS).map(([kind, k]) => ({ kind, ...k, doc: by[kind] ? publicDoc(by[kind]) : null })),
+    // Admin melihat nomor lengkap untuk dicocokkan dengan foto buku tabungan dan untuk pencairan.
+    bank: bank[0] || null,
+    photos: await Promise.all(photos.map((p) => photoUrl(p.object_key))),
+    blockers: await checklist({ query }, v, { forApproval: true }),
+    history,
+  });
+}));
+
+r.get('/documents/:id/url', ah(async (req, res) => {
+  const { rows } = await query(`SELECT ${DOC_COLS} FROM venue_documents WHERE id = $1`, [int(req.params.id, 'id')]);
+  if (!rows[0]) throw new HttpError(404, 'Dokumen tidak ditemukan');
+  const url = await docUrl(rows[0], apiBase(req));
+  if (!url) throw new HttpError(410, 'Berkas sudah dihapus otomatis demi privasi');
+  await logEvent({ query }, rows[0].venue_id, req.user.id, 'lihat_dokumen', DOC_KINDS[rows[0].kind].label);
+  res.json({ url, content_type: rows[0].content_type });
+}));
+
+r.post('/documents/:id/review', ah(async (req, res) => {
+  const status = req.body?.status;
+  if (!['diterima', 'ditolak'].includes(status)) throw new HttpError(400, 'Status harus diterima atau ditolak');
+  const note = String(req.body?.note || '').trim().slice(0, 300) || null;
+  if (status === 'ditolak' && !note) throw new HttpError(400, 'Tulis alasan penolakan supaya mitra tahu apa yang diperbaiki');
+  const out = await tx(async (c) => {
+    const { rows } = await c.query(
+      `SELECT d.id, d.kind, d.venue_id, d.purged_at, (d.file_key IS NOT NULL OR d.file_data IS NOT NULL) AS has, v.status AS vstatus
+         FROM venue_documents d JOIN venues v ON v.id = d.venue_id WHERE d.id = $1 FOR UPDATE OF d`, [int(req.params.id, 'id')]);
+    const d = rows[0];
+    if (!d) throw new HttpError(404, 'Dokumen tidak ditemukan');
+    if (!d.has) throw new HttpError(409, 'Berkas sudah dihapus, minta mitra mengunggah ulang');
+    if (['draf', 'ditolak'].includes(d.vstatus)) throw new HttpError(409, 'Venue ini tidak sedang diajukan');
+    await c.query(`UPDATE venue_documents SET status = $2, note = $3, reviewed_by = $4, reviewed_at = now() WHERE id = $1`, [d.id, status, status === 'ditolak' ? note : null, req.user.id]);
+    if (d.kind === 'bank') await c.query(`UPDATE venue_bank_accounts SET verified = $2 WHERE venue_id = $1`, [d.venue_id, status === 'diterima']);
+    await logEvent(c, d.venue_id, req.user.id, status === 'diterima' ? 'dokumen_diterima' : 'dokumen_ditolak', `${DOC_KINDS[d.kind].label}${note && status === 'ditolak' ? `: ${note}` : ''}`);
+    await refreshBadge(c, d.venue_id);
+    return d;
+  });
+  const { rows: v } = await query(`SELECT * FROM venues WHERE id = $1`, [out.venue_id]);
+  if (['aktif', 'dibekukan'].includes(v[0].status)) events.docReviewed(v[0], DOC_KINDS[out.kind].label, status === 'diterima', note).catch((e) => console.error('[notify]', e.message));
+  res.json({ ok: true, verified: v[0].verified });
+}));
+
 r.post('/venues/:id/:action', ah(async (req, res) => {
   const a = ACTIONS[req.params.action];
   if (!a) throw new HttpError(404, 'Aksi tidak dikenal');
-  const { rows } = await query(
-    `UPDATE venues SET status = $2, docs_note = COALESCE($3, docs_note) WHERE id = $1 RETURNING *`,
-    [int(req.params.id, 'id'), a[0], req.body?.note || null],
-  );
-  if (!rows[0]) throw new HttpError(404, 'Venue tidak ditemukan');
-  events.venueStatus(rows[0], a[1]).catch((e) => console.error('[notify]', e.message));
-  res.json({ venue: rows[0] });
+  const [from, to, noteRequired] = a;
+  const id = int(req.params.id, 'id');
+  let note = String(req.body?.note || '').trim().slice(0, 500) || null;
+  if (noteRequired && !note) throw new HttpError(400, 'Tulis alasannya; mitra akan menerima catatan ini');
+  const venue = await tx(async (c) => {
+    const { rows } = await c.query(`SELECT * FROM venues WHERE id = $1 FOR UPDATE`, [id]);
+    const v = rows[0];
+    if (!v) throw new HttpError(404, 'Venue tidak ditemukan');
+    if (!from.includes(v.status)) throw new HttpError(409, `Aksi ini tidak berlaku untuk venue berstatus "${v.status}"`);
+    if (to === 'aktif' && v.status === 'pending') {
+      const blockers = await checklist(c, v, { forApproval: true });
+      if (blockers.length) throw new HttpError(400, `Belum bisa disetujui: ${blockers.join('; ')}`);
+    }
+    if (to === 'diminta') {
+      const { rows: bad } = await c.query(`SELECT kind, note FROM venue_documents WHERE venue_id = $1 AND status = 'ditolak'`, [id]);
+      const list = bad.map((d) => `${DOC_KINDS[d.kind].label}: ${d.note}`);
+      if (!note && !list.length) throw new HttpError(400, 'Tandai dokumen yang perlu diperbaiki atau tulis catatan');
+      note = [note, ...list].filter(Boolean).join(' · ');
+    }
+    const { rows: up } = await c.query(
+      `UPDATE venues SET status = $2, docs_note = $3, reviewed_at = CASE WHEN $2 IN ('aktif','ditolak','diminta') THEN now() ELSE reviewed_at END,
+              -- uji coba Pro 30 hari dihitung sejak disetujui (bukan sejak mendaftar), kecuali sudah pernah berlangganan
+              plan_until = CASE WHEN $4 AND NOT EXISTS (SELECT 1 FROM plan_invoices i WHERE i.venue_id = venues.id AND i.status = 'paid')
+                                THEN GREATEST(plan_until, (now() AT TIME ZONE 'Asia/Jakarta')::date + 30) ELSE plan_until END
+        WHERE id = $1 RETURNING *`, [id, to, to === 'aktif' ? null : note, to === 'aktif' && v.status === 'pending']);
+    await logEvent(c, id, req.user.id, req.params.action === 'request-docs' ? 'request-fix' : req.params.action, note);
+    await refreshBadge(c, id);
+    return (await c.query(`SELECT * FROM venues WHERE id = $1`, [id])).rows[0] || up[0];
+  });
+  events.venueStatus(venue, STATUS_LABEL[to]).catch((e) => console.error('[notify]', e.message));
+  res.json({ venue });
 }));
 
 /* ===== Promo platform (ditanggung FutsalYuk dari biaya layanan) ===== */

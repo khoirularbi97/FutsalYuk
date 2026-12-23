@@ -36,7 +36,10 @@ node tests/05-scan-checkin.mjs
 | `08-promo-profil.mjs` | Promo, kuota, profil akun, ganti kata sandi, edit venue |
 | `09-tarif.mjs` | Harga per lapangan, aturan hari/jam |
 | `10-paket-pro.mjs` | Paket Gratis/Pro, webhook langganan, pembatasan fitur |
+| `11-perizinan.mjs` | Dokumen mitra, rekening, ajukan/perbaikan/setuju/tolak/bekukan, lencana, hapus KTP otomatis |
+
+`_izin.mjs` adalah bantuan (bukan skrip uji) untuk membawa venue baru melewati alur perizinan sampai disetujui.
 
 ## Catatan
 
-Skrip `01` dan sebagian kecil skrip lain ditulis sebelum promo jam sepi dan lapangan ketiga ditambahkan ke data demo, sehingga beberapa kasus mengharapkan harga penuh atau 2 lapangan. Kegagalan itu karena asumsi skrip, bukan cacat aplikasi; perbarui nilai yang diharapkan sebelum dipakai sebagai uji regresi otomatis.
+Skrip `07` bergantung pada jam (kasus "booking dalam 2 jam" hanya lulus saat venue buka). Skrip `01` dan sebagian kecil skrip lain ditulis sebelum promo jam sepi dan lapangan ketiga ditambahkan ke data demo, sehingga beberapa kasus mengharapkan harga penuh atau 2 lapangan. Kegagalan itu karena asumsi skrip, bukan cacat aplikasi; perbarui nilai yang diharapkan sebelum dipakai sebagai uji regresi otomatis.

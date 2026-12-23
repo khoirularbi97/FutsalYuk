@@ -59,6 +59,13 @@ export function StarInput({ value, onChange }) {
 
 export const Logo = ({ size = 42 }) => <img src="/logo.png" alt="Logo FutsalYuk" width={size} height={size} style={{ borderRadius: size * 0.22 }} />;
 export const Word = () => <span className="word">Futsal<span>Yuk</span></span>;
+/** Lencana venue terverifikasi (dokumen usaha lengkap & diperiksa admin). */
+export const VerifiedBadge = ({ small }) => (
+  <span className="vbadge" title="Dokumen usaha (NIB & bukti tempat) sudah diperiksa tim FutsalYuk" style={small ? { fontSize: 10.5 } : undefined}>
+    <svg viewBox="0 0 24 24" width={small ? 12 : 14} height={small ? 12 : 14} aria-hidden="true"><path fill="currentColor" d="M12 2l2.4 2.1 3.2-.4.9 3.1 2.8 1.6-1 3 1 3-2.8 1.6-.9 3.1-3.2-.4L12 22l-2.4-2.1-3.2.4-.9-3.1-2.8-1.6 1-3-1-3 2.8-1.6.9-3.1 3.2.4z" /><path d="M8 12.2l2.6 2.6L16 9.4" stroke="#0B1E3F" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    Terverifikasi
+  </span>
+);
 export const Spinner = () => <div className="spin" role="status" aria-label="Memuat" />;
 
 export function StatusChip({ b }) {

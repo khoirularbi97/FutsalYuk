@@ -13,6 +13,7 @@ import { listPromos, promoInput, savePromo } from '../lib/promos.js';
 import { basePrice, dayPrices, loadPricing, ruleInput, ruleLabel } from '../lib/pricing.js';
 import { FREE_FEATURES, PRO_FEATURES, activateInvoice, invoiceCode, isPro, packages, planInfo, proPrice, requirePro } from '../lib/plan.js';
 import { provider } from '../payments/index.js';
+import { DOC_COLS, DOC_KINDS, apiBase, checklist, docUrl, dropFile, logEvent, maskAccount, publicDoc, storeDoc } from '../lib/permits.js';
 
 const later = (pr) => pr.catch((e) => console.error('[notify]', e.message));
 
@@ -53,13 +54,13 @@ r.post('/venue', ah(async (req, res) => {
   const v = await tx(async (c) => {
     const { rows } = await c.query(
       `INSERT INTO venues (owner_id, name, area, address, price_per_hour, status, docs_note)
-       VALUES ($1,$2,$3,$4,$5,'pending','Menunggu pemeriksaan') RETURNING *`,
+       VALUES ($1,$2,$3,$4,$5,'draf',NULL) RETURNING *`,
       [req.user.id, name, area, address || null, price],
     );
     for (const [i, n] of courts.slice(0, 10).entries()) await c.query(`INSERT INTO courts (venue_id, name, sort_order) VALUES ($1,$2,$3)`, [rows[0].id, String(n).slice(0, 30), i + 1]);
+    await logEvent(c, rows[0].id, req.user.id, 'dibuat', 'Venue didaftarkan (draf)');
     return rows[0];
   });
-  later(events.venueRegistered(v));
   res.status(201).json({ venue: v });
 }));
 
@@ -97,8 +98,110 @@ r.patch('/venue', ah(async (req, res) => {
             facilities=$8, lat=$9, lng=$10, name=$11, area=$12 WHERE id = $1 RETURNING *`,
     [v.id, next.price_per_hour, next.description, next.address, next.phone, next.open_hour, next.close_hour, next.facilities, next.lat, next.lng, name, area],
   );
-  if (name !== v.name || area !== v.area) later(events.venueRenamed(v, rows[0]));
+  if (name !== v.name || area !== v.area) {
+    await logEvent({ query }, v.id, req.user.id, 'ubah_data', `${v.name} (${v.area}) → ${name} (${area})`);
+    if (v.status === 'aktif') later(events.venueRenamed(v, rows[0]));
+  }
   res.json({ venue: { ...rows[0], maps: mapsLinks(rows[0]) } });
+}));
+
+/* ---------- Perizinan: dokumen, rekening, pengajuan ---------- */
+/** Dokumen boleh diubah saat draf/perlu perbaikan; saat aktif hanya untuk dokumen tambahan & ganti rekening. */
+const EDITABLE = ['draf', 'diminta', 'aktif', 'dibekukan'];
+
+r.get('/verification', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const { rows: docs } = await query(`SELECT ${DOC_COLS} FROM venue_documents WHERE venue_id = $1`, [v.id]);
+  const { rows: bank } = await query(`SELECT * FROM venue_bank_accounts WHERE venue_id = $1`, [v.id]);
+  const { rows: log } = await query(`SELECT action, note, created_at FROM venue_events WHERE venue_id = $1 ORDER BY id DESC LIMIT 30`, [v.id]);
+  const by = Object.fromEntries(docs.map((d) => [d.kind, d]));
+  res.json({
+    status: v.status, note: v.docs_note, submitted_at: v.submitted_at, reviewed_at: v.reviewed_at, verified: v.verified,
+    editable: EDITABLE.includes(v.status),
+    kinds: Object.entries(DOC_KINDS).map(([kind, k]) => ({ kind, ...k, doc: by[kind] ? publicDoc(by[kind]) : null })),
+    bank: bank[0] ? { bank_name: bank[0].bank_name, account_name: bank[0].account_name, account_masked: maskAccount(bank[0].account_no), verified: bank[0].verified } : null,
+    missing: await checklist({ query }, v),
+    history: log,
+  });
+}));
+
+r.post('/verification/docs/:kind',
+  express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'], limit: '4mb' }),
+  ah(async (req, res) => {
+    const v = await myVenue(req);
+    const kind = req.params.kind;
+    if (!DOC_KINDS[kind]) throw new HttpError(404, 'Jenis dokumen tidak dikenal');
+    if (!EDITABLE.includes(v.status)) throw new HttpError(409, v.status === 'pending' ? 'Dokumen sedang ditinjau admin, tunggu hasilnya dulu' : 'Pengajuan ini sudah ditutup');
+    if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'Berkas harus JPG, PNG, WebP, atau PDF (maks 4 MB)');
+    const file = await storeDoc(v.id, kind, req.body);
+    const name = String(req.get('x-file-name') || `${kind}`).replace(/[^\w .()-]/g, '').slice(0, 80) || kind;
+    const old = await tx(async (c) => {
+      const { rows: prev } = await c.query(`SELECT id, file_key FROM venue_documents WHERE venue_id = $1 AND kind = $2 FOR UPDATE`, [v.id, kind]);
+      await c.query(
+        `INSERT INTO venue_documents (venue_id, kind, file_key, file_data, content_type, file_name, size, status, note, uploaded_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'menunggu',NULL,now())
+         ON CONFLICT (venue_id, kind) DO UPDATE SET file_key = EXCLUDED.file_key, file_data = EXCLUDED.file_data,
+           content_type = EXCLUDED.content_type, file_name = EXCLUDED.file_name, size = EXCLUDED.size, status = 'menunggu',
+           note = NULL, uploaded_at = now(), reviewed_by = NULL, reviewed_at = NULL, purged_at = NULL`,
+        [v.id, kind, file.key, file.data, file.type, name, req.body.length]);
+      if (kind === 'bank') await c.query(`UPDATE venue_bank_accounts SET verified = false WHERE venue_id = $1`, [v.id]);
+      await logEvent(c, v.id, req.user.id, prev[0] ? 'unggah_ulang' : 'unggah', DOC_KINDS[kind].label);
+      return prev[0];
+    });
+    if (old) await dropFile(old);
+    // Saat venue sudah aktif, dokumen tambahan / rekening baru langsung masuk antrean admin.
+    if (v.status === 'aktif' || v.status === 'dibekukan') later(events.permitDocAdded(v, DOC_KINDS[kind].label));
+    const { rows } = await query(`SELECT ${DOC_COLS} FROM venue_documents WHERE venue_id = $1 AND kind = $2`, [v.id, kind]);
+    res.status(201).json({ doc: publicDoc(rows[0]) });
+  }));
+
+/** Lihat berkas sendiri: tautan sementara 5 menit. */
+r.get('/verification/docs/:kind/url', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const { rows } = await query(`SELECT ${DOC_COLS} FROM venue_documents WHERE venue_id = $1 AND kind = $2`, [v.id, req.params.kind]);
+  if (!rows[0]) throw new HttpError(404, 'Dokumen belum diunggah');
+  const url = await docUrl(rows[0], apiBase(req));
+  if (!url) throw new HttpError(410, 'Berkas sudah dihapus otomatis demi privasi');
+  res.json({ url });
+}));
+
+r.put('/verification/bank', ah(async (req, res) => {
+  const v = await myVenue(req);
+  if (!EDITABLE.includes(v.status)) throw new HttpError(409, 'Data rekening tidak bisa diubah saat sedang ditinjau');
+  const b = req.body || {};
+  const bank = String(b.bank_name || '').trim().slice(0, 40);
+  const holder = String(b.account_name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+  const no = String(b.account_no || '').replace(/[\s-]/g, '');
+  if (bank.length < 2 || holder.length < 3) throw new HttpError(400, 'Isi nama bank dan nama pemilik rekening');
+  if (!/^\d{6,20}$/.test(no)) throw new HttpError(400, 'Nomor rekening harus 6–20 angka');
+  const { rows: prev } = await query(`SELECT * FROM venue_bank_accounts WHERE venue_id = $1`, [v.id]);
+  const changed = !prev[0] || prev[0].bank_name !== bank || prev[0].account_name !== holder || prev[0].account_no !== no;
+  if (changed) {
+    await tx(async (c) => {
+      await c.query(
+        `INSERT INTO venue_bank_accounts (venue_id, bank_name, account_name, account_no, verified, updated_at) VALUES ($1,$2,$3,$4,false,now())
+         ON CONFLICT (venue_id) DO UPDATE SET bank_name = $2, account_name = $3, account_no = $4, verified = false, updated_at = now()`,
+        [v.id, bank, holder, no]);
+      // Rekening berubah: foto buku tabungan harus diperiksa ulang untuk rekening baru.
+      await c.query(`UPDATE venue_documents SET status = 'menunggu', note = NULL, reviewed_at = NULL, reviewed_by = NULL WHERE venue_id = $1 AND kind = 'bank'`, [v.id]);
+      await logEvent(c, v.id, req.user.id, prev[0] ? 'ganti_rekening' : 'isi_rekening', `${bank} ${maskAccount(no)} a.n. ${holder}`);
+    });
+    if (prev[0] && (v.status === 'aktif' || v.status === 'dibekukan')) later(events.permitDocAdded(v, 'Rekening pencairan diganti'));
+  }
+  res.json({ bank: { bank_name: bank, account_name: holder, account_masked: maskAccount(no), verified: changed ? false : prev[0].verified }, changed });
+}));
+
+r.post('/verification/submit', ah(async (req, res) => {
+  const v = await myVenue(req);
+  if (!['draf', 'diminta'].includes(v.status)) throw new HttpError(409, v.status === 'pending' ? 'Pengajuan sudah dikirim dan sedang ditinjau' : 'Venue ini tidak sedang menunggu pengajuan');
+  const missing = await checklist({ query }, v);
+  if (missing.length) return res.status(400).json({ error: `Belum lengkap: ${missing.join('; ')}`, missing });
+  const { rows } = await query(
+    `UPDATE venues SET status = 'pending', submitted_at = now(), docs_note = NULL WHERE id = $1 AND status IN ('draf','diminta') RETURNING *`, [v.id]);
+  if (!rows[0]) throw new HttpError(409, 'Status venue berubah, muat ulang halaman');
+  await logEvent({ query }, v.id, req.user.id, v.status === 'diminta' ? 'diajukan_ulang' : 'diajukan', null);
+  later(events.venueRegistered(rows[0], v.status === 'diminta'));
+  res.json({ venue: rows[0] });
 }));
 
 /* ---------- Lapangan (Lapangan 1, 2, 3, ...) ---------- */

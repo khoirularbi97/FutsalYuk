@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { addDays, dateParts, rp, todayWib } from '../../lib/format.js';
-import { Icon, Loadable, Stars, useLoad, useToast } from '../../components/ui.jsx';
+import { Icon, Loadable, Stars, useLoad, useToast, VerifiedBadge } from '../../components/ui.jsx';
 import { CourtGallery, CourtVisual } from '../../components/CourtVisual.jsx';
 
 export default function VenuePage() {
@@ -119,6 +119,7 @@ function VenueBody({ data }) {
       </div>
       <div style={{ padding: '10px 18px 16px', display: 'flex', flexDirection: 'column', gap: 6 }}>
         <h1 style={{ fontSize: 24, fontWeight: 800 }}>{venue.name}</h1>
+        {venue.verified && <VerifiedBadge />}
         <a href="#ulasan" className="small" style={{ display: 'flex', gap: 6, alignItems: 'center', color: '#fff', textDecoration: 'none' }}>
           {rating.count ? <><Stars value={rating.avg} /><b>{String(rating.avg).replace('.', ',')}</b><span className="mute">({rating.count} ulasan)</span></> : <span className="mute">Belum ada ulasan</span>}
         </a>

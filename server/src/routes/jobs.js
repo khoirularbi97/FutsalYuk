@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { DOC_KINDS, PURGE_DAYS, PURGE_KINDS, dropFile, logEvent } from '../lib/permits.js';
 import { query } from '../db.js';
 import { expireHolds } from '../lib/bookings.js';
 import { notify } from '../lib/notify.js';
@@ -11,6 +12,22 @@ import { HttpError, ah, nowWib } from '../lib/util.js';
  *                          dan pengingat tutup kas untuk mitra (tiap 10–15 menit)
  * Semua notifikasi memakai kunci dedupe, jadi aman dipanggil berulang.
  */
+/** Hapus berkas KTP & swafoto KTP 30 hari setelah keputusan akhir (disetujui/ditolak). Status dokumen tetap tercatat. */
+async function purgeIdentityDocs() {
+  const { rows } = await query(
+    `SELECT d.id, d.file_key, d.venue_id, d.kind FROM venue_documents d JOIN venues v ON v.id = d.venue_id
+      WHERE d.kind = ANY($1) AND d.purged_at IS NULL AND (d.file_key IS NOT NULL OR d.file_data IS NOT NULL)
+        AND v.status IN ('aktif','ditolak','dibekukan') AND v.reviewed_at < now() - make_interval(days => $2)
+        AND (d.status <> 'menunggu' OR v.status = 'ditolak')
+      LIMIT 200`, [PURGE_KINDS, PURGE_DAYS]);
+  for (const d of rows) {
+    await dropFile(d);
+    await query(`UPDATE venue_documents SET file_key = NULL, file_data = NULL, purged_at = now() WHERE id = $1`, [d.id]);
+    await logEvent({ query }, d.venue_id, null, 'berkas_dihapus', `${DOC_KINDS[d.kind].label} dihapus otomatis (${PURGE_DAYS} hari setelah keputusan)`);
+  }
+  return rows.length;
+}
+
 const r = Router();
 
 r.use((req, _res, next) => {
@@ -21,7 +38,8 @@ r.use((req, _res, next) => {
 
 r.post('/cleanup', ah(async (_req, res) => {
   await expireHolds();
-  res.json({ ok: true });
+  const purged = await purgeIdentityDocs();
+  res.json({ ok: true, purged });
 }));
 
 r.post('/reminder', ah(async (_req, res) => {

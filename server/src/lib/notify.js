@@ -114,8 +114,15 @@ export const events = {
     const { rows } = await query(`SELECT name FROM venues WHERE id = $1`, [review.venue_id]);
     await notify(review.user_id, { kind: 'review_reply', title: `${rows[0]?.name || 'Venue'} membalas ulasanmu`, body: review.reply.slice(0, 140), url: `/app/venue/${review.venue_id}` });
   },
-  async venueRegistered(venue) {
-    await notify(await adminIds(), { kind: 'venue_pending', key: `venue:${venue.id}`, title: `Mitra baru menunggu verifikasi`, body: `${venue.name} · ${venue.area}`, url: '/admin/verifikasi' });
+  async venueRegistered(venue, again = false) {
+    await notify(await adminIds(), { kind: 'venue_pending', title: again ? 'Mitra mengirim perbaikan dokumen' : 'Mitra baru menunggu verifikasi', body: `${venue.name} · ${venue.area}`, url: `/admin/verifikasi/${venue.id}` });
+  },
+  async permitDocAdded(venue, what) {
+    await notify(await adminIds(), { kind: 'venue_pending', title: `Dokumen baru perlu diperiksa`, body: `${venue.name}: ${what}`, url: `/admin/verifikasi/${venue.id}` });
+  },
+  async docReviewed(venue, label, ok, note) {
+    // Hanya diberitahukan saat venue sudah aktif; saat pengajuan, hasilnya dikirim bersama keputusan akhir.
+    await notify(venue.owner_id, { kind: 'venue_status', title: ok ? `${label} diterima` : `${label} perlu diperbaiki`, body: ok ? venue.name : note || 'Unggah ulang dokumennya.', url: '/mitra/verifikasi' });
   },
   async venueRenamed(before, after) {
     const what = [before.name !== after.name && `nama "${before.name}" → "${after.name}"`, before.area !== after.area && `daerah ${before.area} → ${after.area}`].filter(Boolean).join(', ');
@@ -127,6 +134,7 @@ export const events = {
     await notify(await adminIds(), { kind: 'plan', key: `planpaid:${inv.id}`, title: `Langganan Pro masuk ${rp(inv.amount)}`, body: `${inv.code} · ${inv.months} bulan`, url: '/admin/langganan' });
   },
   async venueStatus(venue, label) {
-    await notify(venue.owner_id, { kind: 'venue_status', title: `Status venue: ${label}`, body: venue.status === 'aktif' ? `${venue.name} sudah tampil di aplikasi pemain.` : venue.docs_note || venue.name, url: '/mitra' });
+    const body = venue.status === 'aktif' ? `${venue.name} sudah tampil di aplikasi pemain.` : venue.docs_note || venue.name;
+    await notify(venue.owner_id, { kind: 'venue_status', title: `Status venue: ${label}`, body, url: venue.status === 'aktif' ? '/mitra' : '/mitra/verifikasi' });
   },
 };

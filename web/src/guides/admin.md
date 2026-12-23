@@ -20,15 +20,27 @@ Di HP, bar bawah berisi **Ringkasan**, **Verifikasi**, **Transaksi**, **Sengketa
 
 ## 3. Verifikasi mitra
 
-Buka **Verifikasi**. Untuk setiap venue berstatus **Menunggu**:
+Buka **Verifikasi**. Antrean dibagi menjadi tab **Perlu ditinjau** (pengajuan baru dan dokumen tambahan dari venue aktif), **Menunggu mitra** (draf dan perlu perbaikan), **Aktif**, serta **Beku & ditolak**. Pengajuan yang menunggu lebih dari **2×24 jam** ditandai merah.
 
-- **Setujui**: venue tampil di aplikasi pemain.
-- **Minta dokumen**: tulis dokumen yang dibutuhkan (KTP, izin usaha, rekening). Mitra melihat catatan ini.
-- **Tolak**: venue tidak tampil.
+Tekan **Tinjau** untuk membuka detail venue:
+
+1. Tekan **Lihat** pada setiap dokumen. Tautan berkas hanya berlaku 5 menit, dan setiap pembukaan tercatat di riwayat.
+2. Cocokkan foto buku tabungan dengan **data rekening** yang tertera (nomor lengkap hanya terlihat oleh admin).
+3. Tekan **Terima**, atau **Tolak** dengan alasan; pilih alasan siap pakai (misal "Foto buram atau tidak terbaca") atau tulis sendiri.
+4. Ambil keputusan:
+   - **Setujui**: hanya aktif bila KTP dan foto rekening sudah diterima. Venue langsung tampil di aplikasi pemain.
+   - **Minta perbaikan**: alasan dokumen yang ditolak otomatis dikirim ke mitra.
+   - **Tolak**: wajib dengan alasan dan bersifat final.
 
 ![Verifikasi mitra](/panduan/img/a_verifikasi.jpg)
 
-Mitra mendapat notifikasi setiap status berubah. Admin juga mendapat notifikasi saat ada mitra baru atau mitra mengubah nama/daerah venue.
+Setelah venue aktif:
+
+- **Lencana Terverifikasi** muncul otomatis saat NIB dan bukti hak tempat diterima.
+- Bila mitra **mengganti rekening**, rekening masuk antrean lagi; tahan pencairan ke rekening baru sampai foto buku tabungannya diterima.
+- **Bekukan** (wajib alasan) menyembunyikan venue dari pemain; booking yang sudah dibayar tetap berlaku. **Aktifkan kembali** untuk membuka lagi.
+
+Semua keputusan tercatat di **Riwayat keputusan** (siapa, kapan, alasannya). Foto KTP dihapus otomatis oleh sistem 30 hari setelah keputusan.
 
 ## 4. Transaksi
 

@@ -1,3 +1,4 @@
+import { approveVenue } from './_izin.mjs';
 const B = (process.env.API_URL || 'http://127.0.0.1:3100');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -57,9 +58,9 @@ const reg = await call('POST', '/auth/register', { name: 'Mitra Uji', email: `mu
 if (reg.s === 201) {
   const MT = reg.j.token;
   const v = await call('POST', '/mitra/venue', { name: 'Venue Uji', area: 'Cikarang', price_per_hour: 100000 }, MT); await sleep(300);
+  await approveVenue(A, v.j.venue.id, MT); await sleep(300);
   const an = (await call('GET', '/notifications', null, A)).j;
-  ok(an.notifications[0].kind === 'venue_pending' && an.notifications[0].url === '/admin/verifikasi', 'mitra daftar → admin: ' + an.notifications[0].body);
-  await call('POST', `/admin/venues/${v.j.venue.id}/approve`, {}, A); await sleep(300);
+  ok(an.notifications.some((n) => n.kind === 'venue_pending' && n.url === `/admin/verifikasi/${v.j.venue.id}`), 'mitra mengajukan → admin dapat notifikasi');
   ok((await call('GET', '/notifications', null, MT)).j.notifications[0].title === 'Status venue: Disetujui', 'disetujui → mitra');
 } else console.log('SKIP register', reg.s, reg.j);
 // push

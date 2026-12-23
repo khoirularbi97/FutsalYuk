@@ -80,3 +80,17 @@ export async function checkStorage() {
   if (text !== 'ok') throw new Error(`Baca ulang gagal (HTTP ${res.status})`);
   return { endpoint: ENDPOINT || 'AWS S3', bucket: BUCKET, readVia: PUBLIC_URL ? 'domain publik' : 'presigned URL' };
 }
+
+/* ===== Berkas privat (dokumen perizinan) ===== */
+export const DOC_TYPES = { ...IMAGE_TYPES, 'application/pdf': 'pdf' };
+
+export async function putPrivate(prefix, contentType, body) {
+  const key = `${prefix}/${crypto.randomUUID()}.${DOC_TYPES[contentType]}`;
+  await s3.send(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: body, ContentType: contentType, CacheControl: 'private, no-store' }));
+  return key;
+}
+
+/** Selalu presigned GET singkat, tidak pernah lewat domain publik. */
+export async function privateUrl(key, seconds = 300) {
+  return getSignedUrl(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn: seconds });
+}

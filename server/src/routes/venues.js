@@ -55,7 +55,7 @@ r.get('/', ah(async (req, res) => {
   const myLng = coord(req.query.lng, -180, 180);
   const { date, hour } = nowWib();
   const { rows: venues } = await query(
-    `SELECT v.id, v.name, v.area, v.address, v.distance_km, v.lat, v.lng, v.price_per_hour, v.open_hour, v.close_hour, v.facilities,
+    `SELECT v.id, v.name, v.area, v.address, v.distance_km, v.lat, v.lng, v.price_per_hour, v.open_hour, v.close_hour, v.facilities, v.verified,
             (SELECT count(*)::int FROM courts c WHERE c.venue_id = v.id AND c.active) AS courts,
             (SELECT object_key FROM venue_photos p WHERE p.venue_id = v.id ORDER BY p.id LIMIT 1) AS photo_key,
             ${RATING}

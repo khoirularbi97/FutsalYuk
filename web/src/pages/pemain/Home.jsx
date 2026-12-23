@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth.jsx';
 import { api } from '../../lib/api.js';
 import { rp } from '../../lib/format.js';
-import { Icon, InstallButton, Loadable, Logo, Stars, useLoad, useToast } from '../../components/ui.jsx';
+import { Icon, InstallButton, Loadable, Logo, Stars, useLoad, useToast, VerifiedBadge } from '../../components/ui.jsx';
 import { ViewModeSwitch } from '../../components/ViewMode.jsx';
 import { NotificationBell } from '../../components/Notifications.jsx';
 
@@ -69,7 +69,7 @@ export default function PlayerHome() {
             <Link key={v.id} to={`/app/venue/${v.id}`} className="vcard glass">
               <div className="vthumb" style={v.photo_url ? { backgroundImage: `url(${v.photo_url})` } : undefined}>{!v.photo_url && Icon.pitch}</div>
               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <b style={{ fontSize: 15 }}>{v.name}</b>
+                <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}><b style={{ fontSize: 15 }}>{v.name}</b>{v.verified && <VerifiedBadge small />}</span>
                 {v.promo && <span className="ptag" style={{ alignSelf: 'flex-start' }}>🏷️ {v.promo}</span>}
                 <span className="small" style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                   {v.rating_count ? <><Stars value={v.rating_avg} size={12} /><b>{String(v.rating_avg).replace('.', ',')}</b><span className="mute">({v.rating_count})</span></> : <span className="mute">Belum ada ulasan</span>}

@@ -290,3 +290,52 @@ CREATE TABLE IF NOT EXISTS plan_invoices (
 );
 CREATE INDEX IF NOT EXISTS plan_invoices_venue ON plan_invoices (venue_id, created_at DESC);
 INSERT INTO settings (key, value) VALUES ('pro_price_month', '99000') ON CONFLICT (key) DO NOTHING;
+
+-- ===== Perizinan mitra =====
+-- Status venue: draf → pending (diajukan/ditinjau) → diminta (perlu perbaikan) → aktif | ditolak; aktif ↔ dibekukan.
+ALTER TABLE venues DROP CONSTRAINT IF EXISTS venues_status_check;
+ALTER TABLE venues ADD CONSTRAINT venues_status_check CHECK (status IN ('draf', 'pending', 'diminta', 'aktif', 'ditolak', 'dibekukan'));
+ALTER TABLE venues ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ;
+ALTER TABLE venues ADD COLUMN IF NOT EXISTS reviewed_at  TIMESTAMPTZ;
+ALTER TABLE venues ADD COLUMN IF NOT EXISTS verified     BOOLEAN NOT NULL DEFAULT false;  -- badge "Terverifikasi"
+
+-- Satu berkas terkini per jenis dokumen. Berkas disimpan di bucket privat (file_key) atau, bila object
+-- storage belum diatur, di kolom file_data. Tidak pernah dilayani lewat URL publik.
+CREATE TABLE IF NOT EXISTS venue_documents (
+  id           SERIAL PRIMARY KEY,
+  venue_id     INT NOT NULL REFERENCES venues(id) ON DELETE CASCADE,
+  kind         TEXT NOT NULL CHECK (kind IN ('ktp', 'bank', 'nib', 'hak_tempat', 'selfie_ktp')),
+  file_key     TEXT,
+  file_data    BYTEA,
+  content_type TEXT,
+  file_name    TEXT,
+  size         INT,
+  status       TEXT NOT NULL DEFAULT 'menunggu' CHECK (status IN ('menunggu', 'diterima', 'ditolak')),
+  note         TEXT,
+  uploaded_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  reviewed_by  INT REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at  TIMESTAMPTZ,
+  purged_at    TIMESTAMPTZ,                     -- berkas dihapus otomatis (KTP) demi privasi
+  UNIQUE (venue_id, kind)
+);
+
+-- Rekening pencairan dipisah dari tabel venues supaya tidak ikut terkirim di API publik (SELECT v.*).
+CREATE TABLE IF NOT EXISTS venue_bank_accounts (
+  venue_id     INT PRIMARY KEY REFERENCES venues(id) ON DELETE CASCADE,
+  bank_name    TEXT NOT NULL,
+  account_name TEXT NOT NULL,
+  account_no   TEXT NOT NULL,
+  verified     BOOLEAN NOT NULL DEFAULT false,
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Riwayat keputusan (audit log) perizinan.
+CREATE TABLE IF NOT EXISTS venue_events (
+  id         SERIAL PRIMARY KEY,
+  venue_id   INT NOT NULL REFERENCES venues(id) ON DELETE CASCADE,
+  actor_id   INT REFERENCES users(id) ON DELETE SET NULL,
+  action     TEXT NOT NULL,
+  note       TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS venue_events_venue ON venue_events (venue_id, created_at DESC);

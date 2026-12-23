@@ -5,11 +5,26 @@ Panduan ini untuk **pemilik atau pengelola lapangan**: mendaftarkan venue, menga
 ## 1. Daftar dan verifikasi venue
 
 1. Buka FutsalYuk, tekan **Daftarkan lapanganmu**, lalu buat akun dengan peran **Pemilik lapangan**.
-2. Setelah masuk, isi formulir venue: **Nama venue**, **Daerah**, **Alamat**, **Harga per jam**, dan **Nama lapangan** (pisahkan dengan koma, misal: Lapangan 1, Lapangan 2).
-3. Venue berstatus **Menunggu** sampai diverifikasi admin FutsalYuk. Admin bisa meminta dokumen pendukung (KTP, izin usaha, rekening).
-4. Setelah disetujui, venue tampil di aplikasi pemain dan kamu mendapat notifikasi.
+2. Setelah masuk, isi formulir venue: **Nama venue**, **Daerah**, **Alamat**, **Harga per jam**, dan **Nama lapangan** (pisahkan dengan koma, misal: Lapangan 1, Lapangan 2). Venue tersimpan sebagai **Draf**.
+3. Di menu **Venue & lapangan**, tandai **titik lokasi** di peta dan unggah minimal satu **foto venue**.
+4. Buka menu **Verifikasi & dokumen**, lalu lengkapi (berkas JPG, PNG, WebP, atau PDF, maks 4 MB):
+   - **Wajib**: foto **KTP penanggung jawab**, foto **buku tabungan / mutasi rekening**, dan **data rekening pencairan** (nama pemilik rekening harus sama dengan di buku tabungan).
+   - **Disarankan**: **NIB** dari OSS, **bukti hak tempat** (sertifikat atau surat sewa), dan foto pemilik memegang KTP.
+5. Tekan **Ajukan verifikasi**. Status menjadi **Sedang ditinjau**; admin memeriksa dalam 2×24 jam dan dokumen dikunci selama ditinjau.
+6. Hasilnya dikirim lewat notifikasi:
+   - **Disetujui**: venue tampil di aplikasi pemain.
+   - **Perlu perbaikan**: dokumen yang ditolak ditandai merah beserta alasannya. Tekan **Ganti** untuk mengunggah ulang, lalu **Kirim perbaikan**.
+   - **Ditolak**: pengajuan ditutup, alasannya tercatat.
 
-> **Uji coba Pro 30 hari:** venue baru langsung mendapat semua fitur Pro selama 30 hari.
+![Verifikasi dan dokumen](/panduan/img/m_verifikasi.jpg)
+
+> **Lencana Terverifikasi:** kalau NIB dan bukti hak tempat juga diterima admin, venue mendapat lencana ✓ **Terverifikasi** di aplikasi pemain. Dokumen ini boleh diunggah kapan saja, termasuk setelah venue aktif.
+
+> **Ganti rekening:** venue tetap aktif, tetapi rekening baru perlu diperiksa ulang. Unggah juga foto buku tabungan rekening baru.
+
+> **Privasi:** dokumen disimpan privat dan hanya bisa dibuka admin lewat tautan sementara. Foto KTP dihapus otomatis 30 hari setelah keputusan; statusnya tetap tercatat.
+
+> **Uji coba Pro 30 hari:** dihitung sejak venue disetujui, bukan sejak mendaftar.
 
 ## 2. Mengenal dasbor
 

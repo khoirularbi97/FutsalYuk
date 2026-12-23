@@ -5,13 +5,14 @@ import { Loadable, Spinner, useLoad } from '../../components/ui.jsx';
 import { ScheduleGrid } from './Schedule.jsx';
 import { BookingTable } from './Bookings.jsx';
 import { PlanBanner } from '../../components/ProGate.jsx';
+import { VENUE_STATUS } from '../../lib/permit.js';
 
 export default function MitraDashboard() {
   const venue = useLoad(() => api('/mitra/venue'), []);
   if (venue.loading && !venue.data) return <Spinner />;
   const v = venue.data?.venue;
   if (!v) return <NoVenue />;
-  if (v.status !== 'aktif') return <Pending v={v} />;
+  if (v.status !== 'aktif' && v.status !== 'dibekukan') return <Pending v={v} />;
   return <Active v={v} />;
 }
 
@@ -26,11 +27,19 @@ function NoVenue() {
 }
 
 function Pending({ v }) {
+  const [chip, label] = VENUE_STATUS[v.status];
+  const text = {
+    draf: 'Langkah berikutnya: unggah KTP dan foto buku tabungan, isi rekening pencairan, lalu ajukan verifikasi.',
+    pending: 'Dokumen kamu sedang diperiksa admin (target 2×24 jam).',
+    diminta: `Admin meminta perbaikan: ${v.docs_note || '-'}`,
+    ditolak: `Pengajuan ditolak: ${v.docs_note || '-'}`,
+  }[v.status];
   return (
     <div className="panel glass" style={{ maxWidth: 560 }}>
       <h1 style={{ fontSize: 24 }}>{v.name}</h1>
-      <span className="chip c-dp" style={{ alignSelf: 'flex-start' }}>{v.status === 'ditolak' ? 'Ditolak' : v.status === 'diminta' ? 'Dokumen diminta' : 'Menunggu verifikasi'}</span>
-      <span className="mute">{v.docs_note || 'Venue kamu sedang diperiksa admin.'} Setelah disetujui, jadwal dan booking muncul di sini.</span>
+      <span className={`chip ${chip}`} style={{ alignSelf: 'flex-start' }}>{label}</span>
+      <span className="mute">{text.replace(/\.?$/, '.')} Setelah disetujui, jadwal dan booking muncul di sini.</span>
+      {v.status !== 'ditolak' && <Link className="btn pri" to="/mitra/verifikasi" style={{ alignSelf: 'flex-start' }}>{v.status === 'pending' ? 'Lihat status verifikasi' : 'Buka verifikasi & dokumen'}</Link>}
     </div>
   );
 }
@@ -41,6 +50,12 @@ function Active({ v }) {
   const refresh = () => { stats.reload(); recent.reload(); };
   return (
     <>
+      {v.status === 'dibekukan' && (
+        <div className="panel glass" style={{ borderColor: 'rgba(248,113,113,.6)' }}>
+          <b style={{ color: '#FCA5A5' }}>Venue dibekukan — tidak tampil di aplikasi pemain</b>
+          <span className="mute small">{v.docs_note} Booking yang sudah dibayar tetap berlaku dan bisa di-check-in. <Link to="/mitra/verifikasi">Detail</Link></span>
+        </div>
+      )}
       <PlanBanner />
       <div className="dhead">
         <div><h1>{v.name}</h1><span className="mute" style={{ fontSize: 13 }}>{dLabel(todayWib())} · {v.area}</span></div>

@@ -1,60 +1,53 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { rp } from '../../lib/format.js';
-import { Loadable, useLoad, useToast } from '../../components/ui.jsx';
+import { Loadable, VerifiedBadge, useLoad } from '../../components/ui.jsx';
+import { VENUE_STATUS, waitHours, waitLabel } from '../../lib/permit.js';
 
-const LABEL = { pending: ['c-dp', 'Menunggu'], diminta: ['c-hold', 'Dokumen diminta'], ditolak: ['c-no', 'Ditolak'], aktif: ['c-ok', 'Aktif'] };
+const TABS = [
+  ['tinjau', 'Perlu ditinjau', (v) => v.status === 'pending' || (['aktif', 'dibekukan'].includes(v.status) && v.docs_waiting > 0)],
+  ['perbaikan', 'Menunggu mitra', (v) => ['draf', 'diminta'].includes(v.status)],
+  ['aktif', 'Aktif', (v) => v.status === 'aktif'],
+  ['lain', 'Beku & ditolak', (v) => ['dibekukan', 'ditolak'].includes(v.status)],
+];
 
 export default function AdminVerify() {
   const state = useLoad(() => api('/admin/venues'), []);
-  const toast = useToast();
-  const act = async (v, action, msg) => {
-    try { await api(`/admin/venues/${v.id}/${action}`, { method: 'POST' }); toast(msg); state.reload(); }
-    catch (e) { toast(e.message); }
-  };
+  const [tab, setTab] = useState('tinjau');
   return (
     <>
-      <div className="dhead"><div><h1>Verifikasi mitra</h1><span className="mute" style={{ fontSize: 13 }}>Cek KTP, izin usaha, dan rekening pencairan sebelum venue tampil di aplikasi.</span></div></div>
+      <div className="dhead"><div><h1>Verifikasi mitra</h1><span className="mute" style={{ fontSize: 13 }}>Periksa KTP, rekening pencairan, dan dokumen usaha. Target tinjau 2×24 jam sejak diajukan.</span></div></div>
       <Loadable state={state}>{(d) => {
-        const waiting = d.venues.filter((v) => v.status !== 'aktif');
-        const active = d.venues.filter((v) => v.status === 'aktif');
+        const rows = d.venues.filter(TABS.find((t) => t[0] === tab)[2]);
         return (
-          <>
-            <div className="panel glass">
-              <div className="tbox scroll">
-                <table className="t stack">
-                  <thead><tr><th>Venue</th><th>Pemilik</th><th>Lokasi</th><th>Harga</th><th>Status</th><th style={{ textAlign: 'right' }}>Aksi</th></tr></thead>
-                  <tbody>
-                    {waiting.length ? waiting.map((v) => (
+          <div className="panel glass">
+            <div className="chips" role="tablist">
+              {TABS.map(([k, t, f]) => <button key={k} role="tab" aria-pressed={tab === k} onClick={() => setTab(k)}>{t} ({d.venues.filter(f).length})</button>)}
+            </div>
+            <div className="tbox scroll">
+              <table className="t stack">
+                <thead><tr><th>Venue</th><th>Pemilik</th><th>Dokumen</th><th>Rekening</th><th>Status</th><th style={{ textAlign: 'right' }}>Aksi</th></tr></thead>
+                <tbody>
+                  {rows.length ? rows.map((v) => {
+                    const h = waitHours(v.submitted_at);
+                    return (
                       <tr key={v.id}>
-                        <td data-l="Venue"><b>{v.name}</b><div className="mute small">{v.docs_note}</div></td>
+                        <td data-l="Venue"><b>{v.name}</b> {v.verified && <VerifiedBadge small />}<div className="mute small">{v.area}</div></td>
                         <td data-l="Pemilik">{v.owner_name || '—'}</td>
-                        <td data-l="Lokasi">{v.area}</td>
-                        <td data-l="Harga">{rp(v.price_per_hour)}</td>
-                        <td data-l="Status"><span className={`chip ${LABEL[v.status][0]}`}>{LABEL[v.status][1]}</span></td>
-                        <td data-l="Aksi" style={{ textAlign: 'right' }}>
-                          {v.status !== 'ditolak' && (
-                            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                              <button className="btn sm" disabled={v.status === 'diminta'} onClick={() => act(v, 'request-docs', 'Permintaan dokumen dicatat.')}>Minta dokumen</button>
-                              <button className="btn sm red" onClick={() => act(v, 'reject', `${v.name} ditolak.`)}>Tolak</button>
-                              <button className="btn sm pri" onClick={() => act(v, 'approve', `${v.name} disetujui dan tampil di aplikasi.`)}>Setujui</button>
-                            </div>
-                          )}
+                        <td data-l="Dokumen">{v.docs_ok} diterima{v.docs_waiting ? <> · <b style={{ color: '#BFDBFE' }}>{v.docs_waiting} menunggu</b></> : ''}</td>
+                        <td data-l="Rekening">{v.bank_verified == null ? <span className="mute">belum diisi</span> : v.bank_verified ? 'terverifikasi' : <span style={{ color: '#FDE68A' }}>perlu dicek</span>}</td>
+                        <td data-l="Status">
+                          <span className={`chip ${VENUE_STATUS[v.status][0]}`}>{VENUE_STATUS[v.status][1]}</span>
+                          {v.status === 'pending' && <div className="small" style={{ color: h >= 48 ? '#FCA5A5' : undefined, marginTop: 4 }}>menunggu {waitLabel(h)}</div>}
                         </td>
+                        <td data-l="Aksi" style={{ textAlign: 'right' }}><Link className={`btn sm ${tab === 'tinjau' ? 'pri' : ''}`} to={`/admin/verifikasi/${v.id}`}>{tab === 'tinjau' ? 'Tinjau' : 'Detail'}</Link></td>
                       </tr>
-                    )) : <tr><td colSpan={6} className="mute">Semua mitra sudah diverifikasi.</td></tr>}
-                  </tbody>
-                </table>
-              </div>
+                    );
+                  }) : <tr><td colSpan={6} className="mute">Tidak ada venue di sini.</td></tr>}
+                </tbody>
+              </table>
             </div>
-            <div className="panel glass">
-              <h2 style={{ fontSize: 17 }}>Mitra aktif</h2>
-              {active.map((v) => (
-                <div key={v.id} className="row" style={{ borderBottom: '1px solid rgba(255,255,255,.12)', paddingBottom: 8 }}>
-                  <span><b>{v.name}</b> <span className="mute">· {v.owner_name}</span></span><span className="chip c-ok">Aktif</span>
-                </div>
-              ))}
-            </div>
-          </>
+          </div>
         );
       }}</Loadable>
     </>

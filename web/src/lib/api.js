@@ -20,7 +20,7 @@ export function setSession(s) {
 }
 
 /** Panggil API. Melempar Error dengan pesan dari server (bahasa Indonesia). */
-export async function api(path, { method = 'GET', body, raw } = {}) {
+export async function api(path, { method = 'GET', body, raw, headers: extra } = {}) {
   const token = getSession()?.token;
   let res;
   try {
@@ -29,6 +29,7 @@ export async function api(path, { method = 'GET', body, raw } = {}) {
       headers: {
         ...(raw ? { 'Content-Type': raw.type } : body ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...extra,
       },
       body: raw || (body ? JSON.stringify(body) : undefined),
     });

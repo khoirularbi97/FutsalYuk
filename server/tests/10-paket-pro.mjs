@@ -1,3 +1,4 @@
+import { approveVenue } from './_izin.mjs';
 import crypto from 'node:crypto';
 const B = (process.env.API_URL || 'http://127.0.0.1:3100');
 let fails = 0;
@@ -25,7 +26,7 @@ const nv = (await call('POST', '/mitra/venue', { name: 'Arena Baru', area: 'Tamb
 pl = (await call('GET', '/mitra/plan', null, N)).j;
 ok(pl.status === 'trial' && pl.days_left === 31 && pl.plan_until === plus(30), `venue baru: uji coba s.d. ${pl.plan_until} (${pl.days_left} hari termasuk hari ini)`);
 ok((await call('POST', '/mitra/plan/checkout', { months: 1 }, N)).s === 400, 'belum diverifikasi → belum bisa berlangganan');
-await call('POST', `/admin/venues/${nv.id}/approve`, {}, A);
+await approveVenue(A, nv.id, N);
 const pg = (await import('pg')).default;
 const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await db.connect();
