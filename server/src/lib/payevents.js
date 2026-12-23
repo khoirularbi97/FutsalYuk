@@ -63,11 +63,11 @@ export async function applyPaymentEvent(evt) {
 
 /** Cek status langsung ke penyedia untuk kode ini (cadangan bila webhook tidak sampai). Dibatasi 1x per 10 detik per kode. */
 const lastCheck = new Map();
-export async function syncPayment(code) {
+export async function syncPayment(code, { force = false } = {}) {
   const p = provider();
   if (!p.checkStatus) return null;
   const now = Date.now();
-  if (now - (lastCheck.get(code) || 0) < 10_000) return null;
+  if (!force && now - (lastCheck.get(code) || 0) < 10_000) return null;
   lastCheck.set(code, now);
   if (lastCheck.size > 5000) lastCheck.clear();
   try {

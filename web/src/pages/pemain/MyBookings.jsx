@@ -17,7 +17,7 @@ export default function MyBookings() {
 
   async function cancel(b) {
     try {
-      const r = await api(`/bookings/${b.id}/cancel`, { method: 'POST' });
+      const r = await api(`/bookings/${b.id}/cancel`, { method: 'POST', body: b.status === 'hold' ? { only_unpaid: true } : undefined });
       toast(r.refund ? `Booking dibatalkan. Refund ${rp(r.refund)} diproses.` : 'Booking dibatalkan.');
       setConfirm(null);
       state.reload();

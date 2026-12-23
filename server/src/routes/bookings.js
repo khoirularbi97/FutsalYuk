@@ -122,7 +122,15 @@ r.get('/:id', auth(), ah(async (req, res) => {
 }));
 
 r.post('/:id/cancel', auth('pemain'), ah(async (req, res) => {
-  const b = await ownBooking(req);
+  let b = await ownBooking(req);
+  if (b.status === 'hold' && b.payment_provider === (process.env.PAYMENT_PROVIDER || 'mock')) {
+    // Jangan batalkan tagihan yang ternyata sudah dibayar tapi kabarnya belum sampai.
+    if (await syncPayment(b.code, { force: true })) b = await ownBooking(req);
+  }
+  // Dari halaman bayar: hanya boleh membatalkan yang BELUM dibayar (tidak pernah memicu refund).
+  if (req.body?.only_unpaid && b.status !== 'hold') {
+    throw new HttpError(409, b.status === 'aktif' ? 'Pembayaranmu sudah masuk, booking tidak dibatalkan.' : 'Booking ini sudah tidak menunggu pembayaran.');
+  }
   if (b.status === 'hold') {
     if (b.payment_provider === (process.env.PAYMENT_PROVIDER || 'mock')) await provider().cancel(b);
     await tx(async (c) => {

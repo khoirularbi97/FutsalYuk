@@ -40,14 +40,22 @@ function Waiting({ data, reload }) {
     catch (e) { toast(e.message); }
     finally { setBusy(false); }
   }
+  const [ask, setAsk] = useState(false);
   async function cancel() {
-    await act(`/bookings/${b.id}/cancel`);
-    nav(`/app/venue/${b.venue_id}`);
+    setBusy(true);
+    try {
+      await api(`/bookings/${b.id}/cancel`, { method: 'POST', body: { only_unpaid: true } });
+      toast('Booking dibatalkan, jamnya dilepas.');
+      nav(`/app/venue/${b.venue_id}`);
+    } catch (e) { toast(e.message); setAsk(false); await reload(); }
+    finally { setBusy(false); }
   }
+  // Tombol kembali TIDAK membatalkan: booking tetap menunggu bayar dan bisa dilanjutkan dari menu Booking.
+  const leave = () => { toast('Booking menunggu pembayaran. Lanjutkan dari menu Booking sebelum waktunya habis.'); nav('/app/booking'); };
 
   return (
     <>
-      <div className="ptop"><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><button className="back glass" onClick={cancel} aria-label="Batalkan dan kembali">{Icon.back}</button><h1 style={{ fontSize: 19 }}>Pembayaran</h1></div></div>
+      <div className="ptop"><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><button className="back glass" onClick={leave} aria-label="Kembali (booking tetap menunggu bayar)">{Icon.back}</button><h1 style={{ fontSize: 19 }}>Pembayaran</h1></div></div>
       <div className="pbody">
         <div style={{ background: 'rgba(253,224,71,.18)', border: '1px solid rgba(253,224,71,.45)', color: '#FEF3C7', borderRadius: 14, padding: '12px 14px', fontSize: 13, display: 'flex', gap: 10, alignItems: 'center' }}>
           {Icon.clock}<span>Slot ditahan untukmu. Selesaikan dalam <b>{String(Math.floor(left / 60)).padStart(2, '0')}:{String(left % 60).padStart(2, '0')}</b></span>
@@ -74,6 +82,13 @@ function Waiting({ data, reload }) {
             <a className="btn sm" href="https://simulator.sandbox.midtrans.com/v2/qris/index" target="_blank" rel="noreferrer">Buka simulator QRIS</a>
           </div>
         )}
+        {ask ? (
+          <div className="glass" style={{ borderRadius: 16, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <b>Batalkan booking ini?</b>
+            <span className="mute small">Jam yang kamu pilih dilepas untuk pemain lain. Jangan batalkan kalau kamu sudah membayar.</span>
+            <div style={{ display: 'flex', gap: 8 }}><button className="btn sm" style={{ flex: 1 }} onClick={() => setAsk(false)} disabled={busy}>Tidak jadi</button><button className="btn sm red" style={{ flex: 1 }} onClick={cancel} disabled={busy}>Ya, batalkan</button></div>
+          </div>
+        ) : <button className="btn sm red" style={{ alignSelf: 'center' }} onClick={() => setAsk(true)}>Batalkan booking</button>}
         {payment.provider === 'mock' && (
           <>
             <button className="btn pri" style={{ minHeight: 52 }} disabled={busy} onClick={() => act(`/bookings/${b.id}/simulate-payment`, 'Pembayaran diterima.')}>Simulasikan pembayaran berhasil</button>
