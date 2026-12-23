@@ -18,17 +18,32 @@ r.get('/stats', ah(async (_req, res) => {
       count(*) FILTER (WHERE status = 'aktif')::int                                   AS bookings_active,
       count(*) FILTER (WHERE status = 'aktif' AND source = 'app')::int                AS bookings_app,
       COALESCE(sum(total + CASE WHEN promo_funded_by = 'platform' THEN discount ELSE 0 END) FILTER (WHERE status = 'aktif'), 0)::bigint AS gmv,
+      -- GMV aplikasi: harga sewa booking lewat aplikasi (potongan promo platform dihitung, karena mitra tetap dibayar penuh)
+      COALESCE(sum(total + CASE WHEN promo_funded_by = 'platform' THEN discount ELSE 0 END) FILTER (WHERE status = 'aktif' AND source = 'app'), 0)::bigint AS gmv_app,
+      -- Walk-in: dicatat kasir mitra, uangnya tidak lewat platform
+      COALESCE(sum(total) FILTER (WHERE status = 'aktif' AND source = 'walkin'), 0)::bigint AS gmv_walkin,
+      count(*) FILTER (WHERE status = 'aktif' AND source = 'walkin')::int AS bookings_walkin,
       (COALESCE(sum(service_fee) FILTER (WHERE status = 'aktif' AND source = 'app'), 0)
         - COALESCE(sum(discount) FILTER (WHERE status = 'aktif' AND promo_funded_by = 'platform'), 0))::bigint AS platform_revenue,
       COALESCE(sum(discount) FILTER (WHERE status = 'aktif' AND promo_funded_by = 'platform'), 0)::bigint AS promo_subsidy,
       (SELECT count(*)::int FROM disputes WHERE status = 'open')  AS disputes_open
     FROM bookings`);
   const per = await query(`
-    SELECT v.id, v.name, count(b.id) FILTER (WHERE b.status = 'aktif')::int AS bookings
+    SELECT v.id, v.name, count(b.id) FILTER (WHERE b.status = 'aktif')::int AS bookings,
+           count(b.id) FILTER (WHERE b.status = 'aktif' AND b.source = 'app')::int AS bookings_app,
+           COALESCE(sum(b.total + CASE WHEN b.promo_funded_by = 'platform' THEN b.discount ELSE 0 END) FILTER (WHERE b.status = 'aktif' AND b.source = 'app'), 0)::int AS gmv_app
       FROM venues v LEFT JOIN bookings b ON b.venue_id = v.id
      WHERE v.status = 'aktif' GROUP BY v.id ORDER BY bookings DESC`);
   const s = rows[0];
-  res.json({ ...s, gmv: Number(s.gmv), platform_revenue: Number(s.platform_revenue), promo_subsidy: Number(s.promo_subsidy), per_venue: per.rows });
+  const gmvApp = Number(s.gmv_app);
+  const revenue = Number(s.platform_revenue);
+  res.json({
+    ...s, gmv: Number(s.gmv), gmv_app: gmvApp, gmv_walkin: Number(s.gmv_walkin),
+    platform_revenue: revenue, promo_subsidy: Number(s.promo_subsidy),
+    // Take rate = pendapatan platform ÷ GMV aplikasi (walk-in tidak ikut karena tidak lewat platform)
+    take_rate: gmvApp ? revenue / gmvApp : 0,
+    per_venue: per.rows,
+  });
 }));
 
 r.get('/venues', ah(async (req, res) => {
