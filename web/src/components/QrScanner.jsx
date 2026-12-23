@@ -77,6 +77,35 @@ export function QrScanner({ onResult, paused }) {
     }
   }
 
+  /** Baca QR dari foto/tangkapan layar (misal tiket yang dikirim lewat WhatsApp, atau saat uji pakai satu HP). */
+  async function fromImage(e) {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    setError('');
+    try {
+      const bmp = await createImageBitmap(f);
+      let text = null;
+      if ('BarcodeDetector' in window) {
+        try { text = (await new window.BarcodeDetector({ formats: ['qr_code'] }).detect(bmp))[0]?.rawValue || null; } catch { /* pakai jsQR */ }
+      }
+      if (!text) {
+        const { default: jsQR } = await import('jsqr');
+        const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+        const c = canvas.current;
+        c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(bmp, 0, 0, c.width, c.height);
+        text = jsQR(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'attemptBoth' })?.data || null;
+      }
+      if (!text) { setError('QR tidak terbaca di gambar itu. Pastikan QR terlihat utuh dan tidak buram.'); return; }
+      beep();
+      onResult(text);
+    } catch {
+      setError('Gambar tidak bisa dibaca. Coba foto lain atau ketik kode tiket.');
+    }
+  }
+
   function loop() {
     timer.current = setTimeout(async () => {
       if (!stream.current) return;
@@ -106,6 +135,7 @@ export function QrScanner({ onResult, paused }) {
           <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" /><path d="M7 12h10" /></svg>
           {error ? <span className="err" role="alert" style={{ textAlign: 'center' }}>{error}</span> : <span style={{ color: '#DCE7FF', textAlign: 'center' }}>Arahkan kamera ke QR di tiket pemain</span>}
           <button className="btn pri" onClick={start} disabled={state === 'starting'}>{state === 'starting' ? 'Membuka kamera…' : error ? 'Coba lagi' : 'Buka kamera'}</button>
+          <label className="btn sm">Pindai dari gambar<input type="file" accept="image/*" hidden onChange={fromImage} /></label>
         </div>
       )}
       {state === 'on' && <button className="btn sm stopcam" onClick={stop}>Matikan kamera</button>}

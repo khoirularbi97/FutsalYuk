@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth.jsx';
+import { usePendingPay, useCountdown } from '../../lib/pendingPay.js';
 import { api } from '../../lib/api.js';
 import { rp } from '../../lib/format.js';
 import { Icon, InstallButton, Loadable, Logo, Stars, useLoad, useToast, VerifiedBadge } from '../../components/ui.jsx';
@@ -54,6 +55,7 @@ export default function PlayerHome() {
             <Link to="/app/profil" className="glass" style={{ width: 44, height: 44, borderRadius: 22, display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 14, color: '#fff', textDecoration: 'none' }} aria-label={`Profil ${user.name}`}>{initials}</Link>
           </div>
         </div>
+        <PendingPayBanner />
         <label className="search glass"><span className="mute">{Icon.search}</span><input aria-label="Cari lapangan" placeholder="Cari lapangan atau daerah" value={q} onChange={(e) => setQ(e.target.value)} /></label>
         <div className="chips">
           <button aria-pressed={!!loc} onClick={locate}>{loc ? 'Lokasiku aktif' : 'Pakai lokasiku'}</button>
@@ -85,5 +87,25 @@ export default function PlayerHome() {
         </Loadable>
       </div>
     </>
+  );
+}
+
+/** Pengingat booking yang belum dibayar (slot hanya ditahan 10 menit). */
+function PendingPayBanner() {
+  const { list } = usePendingPay();
+  if (!list.length) return null;
+  return <PendingPayItem b={list[0]} more={list.length - 1} />;
+}
+function PendingPayItem({ b, more }) {
+  const left = useCountdown(b.hold_expires_at);
+  if (!left) return null;
+  return (
+    <Link to={`/app/bayar/${b.id}`} className="paywarn">
+      <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <b style={{ fontSize: 14 }}>Belum dibayar · sisa {left}</b>
+        <span className="small" style={{ color: '#FDE68A' }}>{b.venue_name} · {rp((b.pay_type === 'dp' ? Math.round(b.total / 2) : b.total) + b.service_fee)}{more > 0 ? ` · +${more} lainnya` : ''}</span>
+      </span>
+      <span className="btn pri sm">Bayar</span>
+    </Link>
   );
 }

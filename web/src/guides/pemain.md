@@ -69,6 +69,8 @@ Kalau punya kode voucher, tekan **Punya kode promo?**, ketik kodenya, lalu **Pak
 
 > **Penting:** Kalau 10 menit lewat dan belum dibayar, jam tersebut dilepas untuk pemain lain. Ulangi booking dari halaman venue.
 
+> **Lupa bayar?** Booking yang belum dibayar muncul di **Beranda** (dengan sisa waktu) dan paling atas di menu **Booking** (ditandai angka merah). Tekan **Bayar sekarang** untuk membuka QRIS lagi, atau **Batalkan** untuk melepas jamnya.
+
 Biaya layanan (saat ini Rp5.000 per booking) adalah biaya penggunaan aplikasi dan tidak dipotong dari harga sewa lapangan.
 
 ## 6. Tiket dan datang ke lapangan

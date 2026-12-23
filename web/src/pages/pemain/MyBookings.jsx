@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { NotificationBell } from '../../components/Notifications.jsx';
 import { api } from '../../lib/api.js';
 import { courtLabel, dLabel, rp, timeRange, todayWib } from '../../lib/format.js';
+import { useCountdown } from '../../lib/pendingPay.js';
 import { Loadable, Modal, StarInput, Stars, StatusChip, useLoad, useToast } from '../../components/ui.jsx';
 
 export default function MyBookings() {
@@ -42,13 +43,15 @@ export default function MyBookings() {
                   <button className="btn sm red" style={{ flex: 1 }} onClick={() => setConfirm(b)}>Batalkan</button>
                 </div>
               )}
-              {act === 'hold' && <Link className="btn pri sm" to={`/app/bayar/${b.id}`}>Lanjutkan bayar</Link>}
+              {act === 'hold' && <HoldActions b={b} onCancel={() => setConfirm(b)} />}
+              {b.status === 'aktif' && !b.ended && b.total > b.paid_amount && <span style={{ fontSize: 13, color: '#FDE68A' }}>Sisa {rp(b.total - b.paid_amount)} dibayar di kasir saat datang</span>}
               {b.my_rating != null && <span className="small" style={{ display: 'flex', gap: 6, alignItems: 'center' }}><span className="mute">Ulasanmu</span><Stars value={b.my_rating} size={12} /></span>}
               {b.can_review && <button className="btn pri sm" onClick={() => setReview(b)}>Beri rating & ulasan</button>}
             </div>
           );
           return (
             <>
+              {hold.length > 0 && <span className="small" style={{ fontWeight: 700, color: '#FDE68A' }}>Belum dibayar ({hold.length}) · slot hanya ditahan 10 menit</span>}
               {hold.map((b) => card(b, 'hold'))}
               <span className="mute small" style={{ fontWeight: 700 }}>Akan datang</span>
               {up.length ? up.map((b) => card(b, 'aktif')) : <div className="glass empty">Belum ada booking.</div>}
@@ -63,7 +66,7 @@ export default function MyBookings() {
       {confirm && (
         <Modal onClose={() => setConfirm(null)} label="Batalkan booking">
           <h2 style={{ fontSize: 20 }}>Batalkan booking?</h2>
-          <p style={{ margin: 0, color: '#DCE7FF' }}>{confirm.code} · {dLabel(confirm.play_date)} {timeRange(confirm)}. Lebih dari 24 jam sebelum main: refund penuh. Kurang dari itu: refund 50%.</p>
+          <p style={{ margin: 0, color: '#DCE7FF' }}>{confirm.code} · {dLabel(confirm.play_date)} {timeRange(confirm)}. {confirm.status === 'hold' ? 'Belum ada pembayaran, jadi slot langsung dilepas untuk pemain lain.' : 'Lebih dari 24 jam sebelum main: refund penuh. Kurang dari itu: refund 50%.'}</p>
           <div style={{ display: 'flex', gap: 8 }}><button className="btn" style={{ flex: 1 }} onClick={() => setConfirm(null)}>Tidak jadi</button><button className="btn pri" style={{ flex: 1 }} onClick={() => cancel(confirm)}>Ya, batalkan</button></div>
         </Modal>
       )}
@@ -114,5 +117,20 @@ function ReviewModal({ b, onClose, onDone }) {
         <div style={{ display: 'flex', gap: 8 }}><button type="button" className="btn" style={{ flex: 1 }} onClick={onClose}>Nanti saja</button><button className="btn pri" style={{ flex: 1 }} disabled={busy}>Kirim ulasan</button></div>
       </form>
     </Modal>
+  );
+}
+
+function HoldActions({ b, onCancel }) {
+  const left = useCountdown(b.hold_expires_at);
+  const due = (b.pay_type === 'dp' ? Math.round(b.total / 2) : b.total) + b.service_fee;
+  if (!left) return <span className="mute small">Waktu bayar habis, slot dilepas.</span>;
+  return (
+    <>
+      <span style={{ fontSize: 13, color: '#FDE68A' }}>Bayar {rp(due)} sebelum <b>{left}</b> habis</span>
+      <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
+        <Link className="btn pri sm" style={{ flex: 2 }} to={`/app/bayar/${b.id}`}>Bayar sekarang</Link>
+        <button className="btn sm red" style={{ flex: 1 }} onClick={onCancel}>Batalkan</button>
+      </div>
+    </>
   );
 }

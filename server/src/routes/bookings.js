@@ -84,6 +84,11 @@ export const hasEnded = (b) => {
 };
 
 r.get('/me', auth(), ah(async (req, res) => {
+  // Booking yang masih menunggu bayar: cek status ke penyedia dulu (kalau webhook belum sampai) sebelum hold kedaluwarsa.
+  const { rows: holds } = await query(
+    `SELECT code FROM bookings WHERE user_id = $1 AND status = 'hold' AND payment_provider = $2 LIMIT 5`,
+    [req.user.id, process.env.PAYMENT_PROVIDER || 'mock']);
+  for (const h of holds) await syncPayment(h.code);
   await expireHolds();
   const { rows } = await query(
     `${BOOKING_SELECT.replace('SELECT b.*', 'SELECT b.*, (SELECT rating FROM reviews rv WHERE rv.booking_id = b.id) AS my_rating')}

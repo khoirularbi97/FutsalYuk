@@ -11,7 +11,7 @@ Panduan singkat untuk petugas kasir/penjaga lapangan. Kasir masuk memakai akun m
 
 ## Pemain datang dengan tiket
 
-1. Buka **Scan**, tekan **Buka kamera**, lalu arahkan ke QR tiket pemain.
+1. Buka **Scan**, tekan **Buka kamera**, lalu arahkan ke QR tiket pemain. Kalau pemain mengirim tangkapan layar tiket (misalnya lewat WhatsApp), tekan **Pindai dari gambar** dan pilih gambarnya.
 2. Kalau QR tidak terbaca, ketik **kode booking** (contoh FY-2312-A1B2C3) lalu tekan **Cek**. Kode yang diketik manual ditandai; cocokkan nama pemain.
 3. Baca hasilnya:
    - **Tiket valid** (hijau): lanjut check-in.

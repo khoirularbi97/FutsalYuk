@@ -85,7 +85,7 @@ Menu **Booking** menampilkan semua booking dengan filter status (Lunas, DP belum
 Lihat juga **Panduan Kasir** untuk alur harian yang lebih ringkas.
 
 1. Buka **Scan** di bar bawah, isi **Kasir jaga** dengan namamu.
-2. Tekan **Buka kamera**, arahkan ke QR di tiket pemain (atau ketik kodenya lalu **Cek**).
+2. Tekan **Buka kamera**, arahkan ke QR di tiket pemain (atau ketik kodenya lalu **Cek**). Tiket berupa tangkapan layar bisa dibaca lewat **Pindai dari gambar**.
 3. Hasil: **Tiket valid** (hijau), peringatan (kuning), atau **Tidak bisa check-in** (merah: belum bayar, dibatalkan, bukan hari ini, venue lain, atau sudah dipakai).
 4. Tekan **Check-in sekarang**. Kalau masih DP, tombolnya **Terima Rp… & check-in**: pilih cara bayar, lalu simpan.
 

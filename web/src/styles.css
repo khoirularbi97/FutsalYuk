@@ -467,3 +467,6 @@ html.printmode .bg,html.printmode .offline{display:none}
 .timeline{display:flex;flex-direction:column;gap:8px;font-size:13px}
 .timeline div{display:flex;gap:10px}.timeline time{flex:none;width:118px;color:var(--mute,#B9C6E4);font-size:12px}
 .docprev{max-width:100%;max-height:70vh;border-radius:12px;display:block;margin:auto}
+
+.nbadge{position:absolute;top:6px;right:calc(50% - 22px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#F87171;color:#fff;font-size:10.5px;font-weight:800;display:grid;place-items:center}
+.paywarn{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:18px;border:1px solid rgba(250,204,21,.55);background:rgba(250,204,21,.14);color:#fff;text-decoration:none}
