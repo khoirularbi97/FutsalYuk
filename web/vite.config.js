@@ -36,6 +36,8 @@ export default defineConfig({
         // Penerima Web Push (lihat public/push-sw.js)
         importScripts: ['push-sw.js'],
         globPatterns: ['**/*.{js,css,html,png,jpg,svg,woff2}'],
+        globIgnores: ['panduan/**'],
+        navigateFallbackDenylist: [/^\/panduan\/.*\.pdf$/],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com',

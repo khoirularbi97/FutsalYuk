@@ -21,6 +21,7 @@ import AdminSubscriptions from './pages/admin/Subscriptions.jsx';
 import { ProGate } from './components/ProGate.jsx';
 import Profile from './pages/Profile.jsx';
 import Landing from './pages/Landing.jsx';
+import Help, { GuidePrint } from './pages/Help.jsx';
 
 /** Aplikasi terpasang (APK/desktop/PWA dari layar utama) langsung ke login, bukan ke landing page. */
 const appShell = () => Boolean(window.Capacitor?.isNativePlatform?.() || /Electron/.test(navigator.userAgent)
@@ -51,6 +52,7 @@ const MITRA_NAV = [
   { to: '/mitra/paket', label: 'Paket Pro', short: 'Paket', icon: NAV_ICON.star2 },
   { to: '/mitra/ulasan', label: 'Ulasan', icon: NAV_ICON.star },
   { to: '/mitra/profil', label: 'Profil akun', short: 'Profil', icon: NAV_ICON.user },
+  { to: '/mitra/bantuan', label: 'Panduan', icon: NAV_ICON.book },
 ];
 const ADMIN_NAV = [
   { to: '/admin', label: 'Ringkasan', icon: NAV_ICON.dash, main: true },
@@ -62,6 +64,7 @@ const ADMIN_NAV = [
   { to: '/admin/promo', label: 'Promo platform', short: 'Promo', icon: NAV_ICON.tag },
   { to: '/admin/pengaturan', label: 'Pengaturan', icon: NAV_ICON.gear },
   { to: '/admin/profil', label: 'Profil akun', short: 'Profil', icon: NAV_ICON.user },
+  { to: '/admin/bantuan', label: 'Panduan', icon: NAV_ICON.book },
 ];
 
 export default function App() {
@@ -69,6 +72,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={user ? <Navigate to={HOME[user.role]} replace /> : appShell() ? <Navigate to="/login" replace /> : <Landing />} />
+      <Route path="/panduan/:key" element={<GuidePrint />} />
       <Route path="/login" element={user ? <Navigate to={HOME[user.role]} replace /> : <Login />} />
 
       <Route path="/app" element={<Guard role="pemain"><PlayerShell /></Guard>}>
@@ -77,6 +81,7 @@ export default function App() {
         <Route path="bayar/:id" element={<PayPage />} />
         <Route path="booking" element={<MyBookings />} />
         <Route path="profil" element={<Profile player />} />
+        <Route path="bantuan" element={<Help player />} />
       </Route>
 
       <Route path="/mitra" element={<Guard role="mitra"><DashShell nav={MITRA_NAV} subtitle="Mitra" /></Guard>}>
@@ -89,6 +94,7 @@ export default function App() {
         <Route path="ulasan" element={<MitraReviews />} />
         <Route path="promo" element={<ProGate feature="Promo venue" title="Promo venue" note="Promo yang sudah kamu buat sedang dijeda dan aktif lagi begitu Pro diperpanjang."><Promos base="/mitra/promos" /></ProGate>} />
         <Route path="paket" element={<MitraPlan />} />
+        <Route path="bantuan" element={<Help />} />
         <Route path="tarif" element={<MitraPricing />} />
         <Route path="profil" element={<Profile />} />
       </Route>
@@ -102,6 +108,7 @@ export default function App() {
         <Route path="pengaturan" element={<AdminSettings />} />
         <Route path="promo" element={<Promos base="/admin/promos" platform />} />
         <Route path="langganan" element={<AdminSubscriptions />} />
+        <Route path="bantuan" element={<Help />} />
         <Route path="profil" element={<Profile />} />
       </Route>
 

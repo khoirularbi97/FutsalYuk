@@ -91,6 +91,15 @@ Ikon lonceng ada di beranda & halaman Booking pemain, serta di sidebar dasbor mi
 
 Catatan: push butuh HTTPS. Di iPhone/iPad push hanya jalan setelah FutsalYuk dipasang ke Layar Utama (iOS 16.4+). Build native Android/iOS/desktop memakai lonceng di dalam aplikasi (push native butuh Firebase/APNs, bisa ditambahkan nanti). Tanpa kunci VAPID, lonceng tetap berfungsi. Pengingat main, ajakan ulasan, dan pengingat tutup kas dikirim oleh cron `/jobs/reminder` dan tidak akan terkirim dua kali.
 
+### Panduan pengguna (per peran, bisa diunduh PDF)
+
+- **Pemain**: Profil → *Panduan pemain* (`/app/bantuan`).
+- **Mitra**: menu *Panduan* (`/mitra/bantuan`) berisi **Panduan Mitra** dan **Panduan Kasir** (ringkas, untuk staf jaga).
+- **Admin**: menu *Panduan* (`/admin/bantuan`) berisi keempat panduan.
+- Setiap panduan punya tombol **Unduh PDF** (`/panduan/panduan-<peran>.pdf`) dan **Buka versi cetak** (`/panduan/<peran>`, bisa dibuka tanpa login dan dicetak/simpan PDF dari browser).
+- Isi panduan ada di `web/src/guides/*.md` (satu sumber untuk tampilan aplikasi dan PDF), gambar di `web/public/panduan/img/`.
+- Setelah mengubah isi panduan, buat ulang PDF: `npm run build && npx vite preview --port 4173 &` lalu `python scripts/build_guides.py` (butuh `pip install playwright`).
+
 ### Landing page
 
 Alamat utama (`/`) menampilkan landing page untuk pengunjung yang belum masuk; yang sudah masuk langsung diarahkan ke aplikasinya, dan aplikasi terpasang (APK, desktop, PWA layar utama) langsung membuka halaman login.

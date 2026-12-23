@@ -62,6 +62,14 @@ export default function Profile({ player = false }) {
         <button className="btn pri" style={{ alignSelf: 'flex-start' }} disabled={busy || !changed}>Simpan profil</button>
       </form>
 
+      {player && (
+        <Link to="/app/bantuan" className="panel glass" style={{ textDecoration: 'none', color: '#fff', flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <span style={{ fontSize: 26 }} aria-hidden="true">📘</span>
+          <span style={{ flex: 1, display: 'flex', flexDirection: 'column' }}><b>Panduan pemain</b><span className="mute small">Cara booking, bayar, tiket, batal & ulasan. Bisa diunduh PDF.</span></span>
+          <span aria-hidden="true">›</span>
+        </Link>
+      )}
+
       <form className="panel glass" onSubmit={changePw}>
         <h2 style={{ fontSize: 17 }}>Ganti kata sandi</h2>
         <label className="fld">Kata sandi lama<input type="password" required value={pw.current} onChange={setP('current')} autoComplete="current-password" /></label>
