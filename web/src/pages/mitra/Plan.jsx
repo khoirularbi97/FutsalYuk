@@ -23,6 +23,14 @@ export default function MitraPlan() {
     catch (x) { setErr(x.message); }
     finally { setBusy(false); }
   }
+  async function reopen(inv) {
+    try {
+      const r = await api(`/mitra/plan/invoices/${inv.id}`);
+      if (r.invoice.status === 'paid') { done(r.invoice.period_to); return; }
+      if (!r.payment) { toast(r.invoice.status === 'expired' ? 'Tagihan sudah kedaluwarsa. Buat tagihan baru.' : 'Tagihan ini sudah tidak menunggu pembayaran.'); state.reload(); return; }
+      setPay({ invoice: r.invoice, payment: r.payment });
+    } catch (x) { toast(x.message); }
+  }
   function done(until) {
     setPay(null);
     toast(`Paket Pro aktif sampai ${tgl(until)}. Terima kasih!`);
@@ -34,8 +42,18 @@ export default function MitraPlan() {
       <div className="dhead"><div><h1>Paket mitra</h1><span className="mute" style={{ fontSize: 13 }}>Gabung gratis. Upgrade ke Pro untuk alat kasir dan strategi harga.</span></div></div>
       <Loadable state={state}>{(d) => {
         const [label, chip] = STATUS[d.status];
+        const waiting = d.invoices.find((i) => i.status === 'pending' && new Date(i.expires_at) > new Date());
         return (
           <>
+            {waiting && (
+              <button type="button" className="paywarn" onClick={() => reopen(waiting)} style={{ width: '100%', textAlign: 'left', font: 'inherit', cursor: 'pointer' }}>
+                <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <b style={{ fontSize: 14 }}>Tagihan Pro {waiting.months} bulan belum dibayar</b>
+                  <span className="small" style={{ color: '#FDE68A' }}>{waiting.code} · {rp(waiting.amount)} · berlaku s.d. {new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).format(new Date(waiting.expires_at))}</span>
+                </span>
+                <span className="btn pri sm">Bayar</span>
+              </button>
+            )}
             <div className={`panel glass planhead ${d.status}`}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <span className={`chip ${chip}`}>{label}</span>
@@ -84,7 +102,10 @@ export default function MitraPlan() {
                         <td data-l="Tanggal">{new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' }).format(new Date(i.created_at))}<br /><span className="mute small">{i.code}</span></td>
                         <td data-l="Paket">Pro {i.months} bulan{i.provider === 'manual' ? <span className="mute small"> · dicatat admin</span> : ''}</td>
                         <td data-l="Periode">{i.period_from ? `${tgl(i.period_from)} – ${tgl(i.period_to)}` : '—'}</td>
-                        <td data-l="Status"><span className={`chip ${INV[i.status][1]}`}>{INV[i.status][0]}</span></td>
+                        <td data-l="Status">
+                          <span className={`chip ${INV[i.status][1]}`}>{INV[i.status][0]}</span>
+                          {i.status === 'pending' && new Date(i.expires_at) > new Date() && <div style={{ marginTop: 6 }}><button className="btn pri sm" onClick={() => reopen(i)}>Bayar sekarang</button></div>}
+                        </td>
                         <td data-l="Jumlah" style={{ textAlign: 'right' }}><b>{rp(i.amount)}</b></td>
                       </tr>
                     ))}</tbody>
@@ -92,7 +113,7 @@ export default function MitraPlan() {
                 </div>
               ) : <span className="mute">Belum ada tagihan.</span>}
             </div>
-            {pay && <PayInvoice pay={pay} onClose={() => { setPay(null); state.reload(); }} onPaid={done} />}
+            {pay && <PayInvoice pay={pay} onClose={() => { setPay(null); state.reload(); }} onPaid={done} onCancelled={() => { setPay(null); toast('Tagihan dibatalkan.'); state.reload(); }} />}
           </>
         );
       }}</Loadable>
@@ -101,10 +122,10 @@ export default function MitraPlan() {
 }
 
 /** QRIS tagihan + cek status otomatis tiap 4 detik. */
-function PayInvoice({ pay, onClose, onPaid }) {
+function PayInvoice({ pay, onClose, onPaid, onCancelled }) {
   const { invoice, payment } = pay;
   const [qr, setQr] = useState('');
-  const [left, setLeft] = useState(0);
+  const [left, setLeft] = useState(() => Math.max(0, Math.round((new Date(pay.invoice.expires_at) - Date.now()) / 1000)));
   const [err, setErr] = useState('');
   useEffect(() => { QRCode.toDataURL(payment.qr_string, { margin: 1, width: 400 }).then(setQr); }, [payment.qr_string]);
   useEffect(() => {
@@ -118,6 +139,12 @@ function PayInvoice({ pay, onClose, onPaid }) {
     }, 4000);
     return () => { clearInterval(t); clearInterval(poll); };
   }, [invoice.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [ask, setAsk] = useState(false);
+  const toast = useToast();
+  async function cancel() {
+    try { await api(`/mitra/plan/invoices/${invoice.id}/cancel`, { method: 'POST' }); onCancelled(); }
+    catch (x) { setErr(x.message); setAsk(false); }
+  }
   async function simulate() {
     try { const r = await api(`/mitra/plan/invoices/${invoice.id}/simulate`, { method: 'POST' }); onPaid(r.plan_until); }
     catch (x) { setErr(x.message); }
@@ -130,12 +157,23 @@ function PayInvoice({ pay, onClose, onPaid }) {
         <h2 style={{ fontSize: 20 }}>Bayar Pro {invoice.months} bulan</h2>
         <b style={{ fontSize: 26, color: 'var(--lime)' }}>{rp(invoice.amount)}</b>
         <div className="qrbox">{qr ? <img src={qr} alt={`QRIS tagihan ${invoice.code}`} width="240" height="240" /> : <div className="spin" />}</div>
-        <span className="small" style={{ color: '#DCE7FF' }}>Pindai dengan e-wallet atau mobile banking. Berlaku {mm}:{ss}. Halaman ini otomatis berubah begitu pembayaran masuk.</span>
+        <span className="small" style={{ color: '#DCE7FF' }}>Pindai dengan e-wallet atau mobile banking. Berlaku {left >= 3600 ? "60:00" : `${mm}:${ss}`}. Halaman ini otomatis berubah begitu pembayaran masuk.</span>
         <span className="mute small">{invoice.code}</span>
-        {payment.sandbox && <span className="note">Mode sandbox Midtrans: bayar lewat simulator QRIS sandbox.</span>}
+        {payment.sandbox && (
+          <>
+            <span className="note">Mode sandbox Midtrans: bayar lewat simulator QRIS sandbox.</span>
+            {payment.qr_url && <button className="btn sm" style={{ width: '100%' }} onClick={() => navigator.clipboard?.writeText(payment.qr_url).then(() => toast('URL QR disalin.'), () => toast(payment.qr_url))}>Salin URL QR</button>}
+          </>
+        )}
         {err && <span className="err" role="alert">{err}</span>}
         {payment.mock && <button className="btn pri" style={{ width: '100%' }} onClick={simulate}>Simulasikan pembayaran berhasil (mode demo)</button>}
-        <button className="btn" style={{ width: '100%' }} onClick={onClose}>Tutup</button>
+        <button className="btn" style={{ width: '100%' }} onClick={onClose}>Tutup, bayar nanti</button>
+        {ask ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
+            <span className="small">Batalkan tagihan ini? Jangan batalkan kalau sudah membayar.</span>
+            <div style={{ display: 'flex', gap: 8 }}><button className="btn sm" style={{ flex: 1 }} onClick={() => setAsk(false)}>Tidak jadi</button><button className="btn sm red" style={{ flex: 1 }} onClick={cancel}>Ya, batalkan</button></div>
+          </div>
+        ) : <button className="btn sm red" onClick={() => setAsk(true)}>Batalkan tagihan</button>}
       </div>
     </Modal>
   );

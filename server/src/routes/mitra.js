@@ -778,7 +778,19 @@ r.post('/plan/checkout', ah(async (req, res) => {
   const pkg = packages(await proPrice({ query })).find((x) => x.months === months);
   if (!pkg) throw new HttpError(400, 'Pilih paket 1, 3, atau 12 bulan');
   const p = provider();
-  await query(`UPDATE plan_invoices SET status = 'cancelled' WHERE venue_id = $1 AND status = 'pending'`, [v.id]);
+  // Tagihan yang masih menunggu: paket sama → buka lagi QRIS-nya; paket lain → batalkan dulu (juga di Midtrans).
+  const { rows: open } = await query(`SELECT * FROM plan_invoices WHERE venue_id = $1 AND status = 'pending' ORDER BY id DESC`, [v.id]);
+  for (const o of open) {
+    if (o.provider === p.name && await syncPayment(o.code, { force: true })) {
+      throw new HttpError(409, 'Pembayaran tagihan sebelumnya sudah masuk. Muat ulang halaman.');
+    }
+    const live = new Date(o.expires_at) > new Date(Date.now() + 5 * 60_000);
+    if (live && o.months === months && o.amount === pkg.amount && o.provider === p.name && o.qr_string) {
+      return res.json({ invoice: o, payment: invoicePayment(o), reused: true });
+    }
+    if (o.provider === p.name) await p.cancel({ code: o.code });
+    await query(`UPDATE plan_invoices SET status = 'cancelled' WHERE id = $1 AND status = 'pending'`, [o.id]);
+  }
   const code = invoiceCode(v.id);
   const expires = new Date(Date.now() + 60 * 60_000);
   const charge = await p.createCharge({
@@ -789,7 +801,32 @@ r.post('/plan/checkout', ah(async (req, res) => {
     `INSERT INTO plan_invoices (venue_id, code, months, amount, provider, provider_ref, qr_string, qr_url, expires_at, created_by)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
     [v.id, code, months, pkg.amount, charge.provider, charge.reference, charge.qr_string, charge.qr_url || null, expires, req.user.id]);
-  res.status(201).json({ invoice: inv, payment: { qr_string: charge.qr_string, qr_url: charge.qr_url || null, sandbox: Boolean(charge.sandbox), mock: p.name === 'mock' } });
+  res.status(201).json({ invoice: inv, payment: invoicePayment(inv) });
+}));
+
+/** Data QRIS untuk membuka lagi tagihan yang masih menunggu bayar. */
+function invoicePayment(inv) {
+  if (inv.status !== 'pending' || !inv.qr_string) return null;
+  return {
+    qr_string: inv.qr_string, qr_url: inv.qr_url || null,
+    sandbox: inv.provider === 'midtrans' && process.env.MIDTRANS_IS_PRODUCTION !== 'true',
+    mock: inv.provider === 'mock',
+  };
+}
+
+/** Batalkan tagihan yang belum dibayar (cek dulu ke penyedia supaya yang sudah dibayar tidak ikut batal). */
+r.post('/plan/invoices/:id/cancel', ah(async (req, res) => {
+  const v = await myVenue(req);
+  const { rows: [inv] } = await query(`SELECT * FROM plan_invoices WHERE id = $1 AND venue_id = $2`, [int(req.params.id, 'id'), v.id]);
+  if (!inv) throw new HttpError(404, 'Tagihan tidak ditemukan');
+  const p = provider();
+  if (inv.status === 'pending' && inv.provider === p.name && await syncPayment(inv.code, { force: true })) {
+    throw new HttpError(409, 'Pembayaran tagihan ini sudah masuk, tagihan tidak dibatalkan.');
+  }
+  if (inv.status !== 'pending') throw new HttpError(409, 'Tagihan ini sudah tidak menunggu pembayaran');
+  if (inv.provider === p.name) await p.cancel({ code: inv.code });
+  await query(`UPDATE plan_invoices SET status = 'cancelled' WHERE id = $1 AND status = 'pending'`, [inv.id]);
+  res.json({ ok: true });
 }));
 
 r.get('/plan/invoices/:id', ah(async (req, res) => {
@@ -803,7 +840,7 @@ r.get('/plan/invoices/:id', ah(async (req, res) => {
     await query(`UPDATE plan_invoices SET status = 'expired' WHERE id = $1 AND status = 'pending'`, [inv.id]);
     inv.status = 'expired';
   }
-  res.json({ invoice: inv, plan: planInfo((await myVenue(req)), { paidBefore: true }) });
+  res.json({ invoice: inv, payment: invoicePayment(inv), plan: planInfo((await myVenue(req)), { paidBefore: true }) });
 }));
 
 /** Mode demo (PAYMENT_PROVIDER=mock): anggap tagihan sudah dibayar. */
